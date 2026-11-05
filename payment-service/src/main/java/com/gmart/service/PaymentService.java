@@ -45,6 +45,12 @@ public class PaymentService {
     private final String currency;
     private final String storeName;
     private final io.micrometer.core.instrument.MeterRegistry meters;
+    /**
+     * Development/testing: let stores without a Razorpay Route linked account take online payments
+     * (the platform keeps the money; settle the store manually). Off in production.
+     */
+    @Value("${gmart.payments.allow-without-route:false}")
+    private boolean allowWithoutRoute;
 
     public PaymentService(RazorpayClient razorpay, PaymentTransactionRepository paymentRepository,
                           ServiceClients services, ObjectMapper objectMapper,
@@ -97,15 +103,18 @@ public class PaymentService {
         }
         // Marketplace: the store's share goes to its Razorpay Route linked account
         ServiceClients.StoreInfo store = services.store(quote.storeId());
-        if (store.razorpayAccountId() == null || store.razorpayAccountId().isBlank()) {
+        boolean hasLinkedAccount = store.razorpayAccountId() != null && !store.razorpayAccountId().isBlank();
+        if (!hasLinkedAccount && !allowWithoutRoute) {
             throw new BusinessException(store.name() + " accepts cash on delivery only for now");
         }
-        long transferPaise = storeShare(quote, store.commissionPercent(), amountPaise);
+        // Without a linked account (dev/testing), the platform keeps the whole payment and settles the store manually
+        long transferPaise = hasLinkedAccount ? storeShare(quote, store.commissionPercent(), amountPaise) : 0;
 
         String receipt = ("gm_" + System.currentTimeMillis() + "_" + username);
         receipt = receipt.length() > 40 ? receipt.substring(0, 40) : receipt;
         Map<String, Object> rzpOrder = razorpay.createOrder(amountPaise, currency, receipt,
-                Map.of("username", username, "store", String.valueOf(store.id())), store.razorpayAccountId(), transferPaise);
+                Map.of("username", username, "store", String.valueOf(store.id())),
+                hasLinkedAccount ? store.razorpayAccountId() : null, transferPaise);
 
         PaymentTransaction payment = new PaymentTransaction();
         payment.setRazorpayOrderId(String.valueOf(rzpOrder.get("id")));
@@ -116,7 +125,7 @@ public class PaymentService {
         payment.setShippingAddr(request.shippingAddr());
         payment.setStatus(PaymentTransaction.Status.CREATED);
         payment.setStoreId(store.id());
-        payment.setLinkedAccountId(store.razorpayAccountId());
+        payment.setLinkedAccountId(hasLinkedAccount ? store.razorpayAccountId() : null);
         payment.setTransferAmountPaise(transferPaise);
         paymentRepository.save(payment);
         return toResponse(payment);

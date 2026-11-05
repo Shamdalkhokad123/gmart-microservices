@@ -24,9 +24,10 @@ public class StoreController {
     public record PublicStore(Integer id, String name, String description, String legalName, String address,
                               String city, String pincode, String phone, String gstin, String fssai,
                               boolean open, boolean onlinePayments) {
-        static PublicStore of(Store s) {
+        static PublicStore of(Store s, boolean allowWithoutRoute) {
             return new PublicStore(s.getId(), s.getName(), s.getDescription(), s.getLegalName(), s.getAddress(),
-                    s.getCity(), s.getPincode(), s.getPhone(), s.getGstin(), s.getFssai(), s.isOpen(), s.isOnlinePayments());
+                    s.getCity(), s.getPincode(), s.getPhone(), s.getGstin(), s.getFssai(), s.isOpen(),
+                    s.isOnlinePayments() || allowWithoutRoute);
         }
     }
 
@@ -35,19 +36,23 @@ public class StoreController {
     }
 
     private final StoreService service;
+    /** Must match payment-service: dev/testing lets stores without a linked account take online payments. */
+    private final boolean allowWithoutRoute;
 
-    public StoreController(StoreService service) {
+    public StoreController(StoreService service,
+                           @org.springframework.beans.factory.annotation.Value("${gmart.payments.allow-without-route:false}") boolean allowWithoutRoute) {
         this.service = service;
+        this.allowWithoutRoute = allowWithoutRoute;
     }
 
     @GetMapping
     public ResponseEntity<ApiResponse<List<PublicStore>>> list() {
-        return ResponseEntity.ok(ApiResponse.success("Stores", service.visibleStores().stream().map(PublicStore::of).toList()));
+        return ResponseEntity.ok(ApiResponse.success("Stores", service.visibleStores().stream().map(s -> PublicStore.of(s, allowWithoutRoute)).toList()));
     }
 
     @GetMapping("/{id:\\d+}")
     public ResponseEntity<ApiResponse<PublicStore>> get(@PathVariable Integer id) {
-        return ResponseEntity.ok(ApiResponse.success("Store", PublicStore.of(service.visibleStore(id))));
+        return ResponseEntity.ok(ApiResponse.success("Store", PublicStore.of(service.visibleStore(id), allowWithoutRoute)));
     }
 
     @PostMapping("/apply")
