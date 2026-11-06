@@ -48,6 +48,15 @@ public class PaymentTransaction {
     @Column(length = 20, nullable = false)
     private Status status;
 
+    /** Delivery map pin chosen at checkout (optional). */
+    private Double deliveryLat;
+    private Double deliveryLng;
+
+    public Double getDeliveryLat() { return deliveryLat; }
+    public void setDeliveryLat(Double deliveryLat) { this.deliveryLat = deliveryLat; }
+    public Double getDeliveryLng() { return deliveryLng; }
+    public void setDeliveryLng(Double deliveryLng) { this.deliveryLng = deliveryLng; }
+
     /** Store being paid (marketplace). */
     @Column(name = "store_id")
     private Integer storeId;

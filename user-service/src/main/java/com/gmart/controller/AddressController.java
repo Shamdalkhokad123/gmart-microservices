@@ -35,6 +35,7 @@ public class AddressController {
         if (address.getPincode() != null && !address.getPincode().isBlank() && !address.getPincode().matches("\\d{6}")) {
             return ResponseEntity.badRequest().body(ApiResponse.error("Pincode must be 6 digits"));
         }
+        com.gmart.web.GeoPoint.validate(address.getLatitude(), address.getLongitude());
         List<Address> existing = addressRepository.findByUsernameOrderByDefaultAddressDescAddressIdDesc(auth.getName());
         address.setAddressId(null);
         address.setUsername(auth.getName());

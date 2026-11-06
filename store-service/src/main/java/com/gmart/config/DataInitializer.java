@@ -27,10 +27,16 @@ public class DataInitializer implements CommandLineRunner {
     @Override
     public void run(String... args) {
         if (stores.count() > 0) return;
-        stores.save(store("GMart Indiranagar", "Fresh fruits, vegetables, dairy and daily essentials.", "store_owner",
-                "12th Main Road, Indiranagar", "560038", "29ABCDE1234F1Z5"));
-        stores.save(store("Fresh Basket Koramangala", "Snacks, sweets, drinks and frozen food.", "fresh_owner",
-                "80 Feet Road, Koramangala", "560034", "29FGHIJ5678K1Z2"));
+        Store a = store("GMart Indiranagar", "Fresh fruits, vegetables, dairy and daily essentials.", "store_owner",
+                "12th Main Road, Indiranagar", "560038", "29ABCDE1234F1Z5");
+        a.setLatitude(12.9719);
+        a.setLongitude(77.6412);
+        stores.save(a);
+        Store b = store("Fresh Basket Koramangala", "Snacks, sweets, drinks and frozen food.", "fresh_owner",
+                "80 Feet Road, Koramangala", "560034", "29FGHIJ5678K1Z2");
+        b.setLatitude(12.9352);
+        b.setLongitude(77.6245);
+        stores.save(b);
     }
 
     private static Store store(String name, String description, String owner, String address, String pincode, String gstin) {

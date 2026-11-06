@@ -35,6 +35,10 @@ public record CurrentUser(String username, String role, Integer storeId) impleme
         return Roles.STAFF.equals(role);
     }
 
+    public boolean isRider() {
+        return Roles.RIDER.equals(role);
+    }
+
     /** Owner or staff of exactly this store. */
     public boolean worksFor(Integer store) {
         return store != null && store.equals(storeId) && (isOwner() || isStaff());

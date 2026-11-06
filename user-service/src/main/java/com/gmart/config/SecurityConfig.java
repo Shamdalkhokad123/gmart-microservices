@@ -29,6 +29,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/contact").permitAll()
                         .requestMatchers("/contact/all", "/users/super-admins/**", "/users/lookup").hasAuthority("ROLE_SUPER_ADMIN")
                         .requestMatchers("/users/store-staff/**").hasAuthority("ROLE_STORE_OWNER")
+                        .requestMatchers("/users/store-riders").hasAnyAuthority("ROLE_STORE_OWNER", "ROLE_STAFF")
                         .anyRequest().authenticated())
                 .build();
     }

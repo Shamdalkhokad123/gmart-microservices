@@ -37,6 +37,12 @@ public class OrderStatusService {
     private final CartItemRepository cartItemRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final int rideMinutes;
+    private com.gmart.client.UserClient users;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setUserClient(com.gmart.client.UserClient users) {
+        this.users = users;
+    }
 
     public OrderStatusService(OrderDetailRepository orderRepository, CartItemRepository cartItemRepository,
                               ApplicationEventPublisher eventPublisher,
@@ -54,10 +60,30 @@ public class OrderStatusService {
     /** Staff/owner of the order's store, or the super admin. */
     @Transactional
     public OrderDetail advance(com.gmart.security.CurrentUser me, Integer orderId, OrderStatus next, String riderName, String riderPhone) {
+        return advance(me, orderId, next, riderName, riderPhone, null);
+    }
+
+    /**
+     * As above; when sending out, {@code riderUsername} assigns one of the store's rider accounts
+     * (name and phone come from their account, and they can share live location).
+     */
+    @Transactional
+    public OrderDetail advance(com.gmart.security.CurrentUser me, Integer orderId, OrderStatus next, String riderName,
+                               String riderPhone, String riderUsername) {
         OrderDetail order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new BusinessException("Order not found", 404));
         if (me != null && !me.canManage(order.getStoreId())) {
             throw new BusinessException("You can only manage your own store's orders", 403);
+        }
+        if (next == OrderStatus.OUT_FOR_DELIVERY && riderUsername != null && !riderUsername.isBlank()) {
+            com.gmart.client.UserClient.UserInfo rider = users.get(riderUsername.trim());
+            if (!com.gmart.security.Roles.RIDER.equals(rider.role()) || order.getStoreId() == null
+                    || !order.getStoreId().equals(rider.storeId())) {
+                throw new BusinessException("That person isn't a rider of this store");
+            }
+            order.setRiderUsername(rider.username());
+            riderName = rider.fullName();
+            riderPhone = rider.mobileNo();
         }
         return doAdvance(order, next, riderName, riderPhone);
     }
@@ -91,10 +117,19 @@ public class OrderStatusService {
                 order.setDeliveryPartnerName(riderName.trim());
                 order.setDeliveryPartnerPhone(riderPhone.trim());
                 order.setOutForDeliveryAt(now);
+                // The rider starts at the store until their phone reports a position
+                if (order.getStoreLat() != null) {
+                    order.setRiderLat(order.getStoreLat());
+                    order.setRiderLng(order.getStoreLng());
+                    order.setRiderLocationAt(now);
+                }
                 order.setEstimatedDeliveryAt(new Date(now.getTime() + rideMinutes * 60_000L));
             }
             case DELIVERED -> {
                 order.setDeliveredAt(now);
+                // Location sharing ends with the delivery
+                order.setRiderLat(null);
+                order.setRiderLng(null);
                 if ("PENDING".equals(order.getPaymentStatus())) {
                     order.setPaymentStatus("PAID"); // cash collected on delivery
                 }

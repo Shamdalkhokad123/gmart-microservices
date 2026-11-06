@@ -157,6 +157,11 @@ public class OrderService {
         order.setStoreId(store.id());
         order.setStoreName(store.name());
         order.setCommissionPercent(store.commissionPercent());
+        com.gmart.web.GeoPoint.validate(request.getDeliveryLat(), request.getDeliveryLng());
+        order.setStoreLat(store.latitude());
+        order.setStoreLng(store.longitude());
+        order.setDeliveryLat(request.getDeliveryLat());
+        order.setDeliveryLng(request.getDeliveryLng());
         order.setOrderDate(now);
         order.setShippingAddr(request.getShippingAddr());
         order.setTrans(request.getTrans());

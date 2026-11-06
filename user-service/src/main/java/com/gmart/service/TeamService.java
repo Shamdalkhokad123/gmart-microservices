@@ -93,7 +93,22 @@ public class TeamService {
     /** Owner adds a staff member to their store (a new account with a temporary password). */
     @Transactional
     public User createStaff(String owner, Integer storeId, String username, String fullName, String email, String password) {
-        User saved = users.save(newAccount(username, fullName, email, password, Roles.STAFF, storeId));
+        return createTeamMember(owner, storeId, username, fullName, email, password, null, Roles.STAFF);
+    }
+
+    /** Owner adds a staff member or a rider (riders need a phone number: customers see and call it). */
+    @Transactional
+    public User createTeamMember(String owner, Integer storeId, String username, String fullName, String email,
+                                 String password, Long mobile, String role) {
+        if (!Roles.STAFF.equals(role) && !Roles.RIDER.equals(role)) {
+            throw new BusinessException("Role must be staff or rider");
+        }
+        if (Roles.RIDER.equals(role) && mobile == null) {
+            throw new BusinessException("Riders need a mobile number (customers see it while their order is on the way)");
+        }
+        User account = newAccount(username, fullName, email, password, role, storeId);
+        account.setMobileNo(mobile);
+        User saved = users.save(account);
         log.warn("AUDIT: owner '{}' added staff '{}' to store {}", owner, saved.getUsername(), storeId);
         return saved;
     }
@@ -102,7 +117,7 @@ public class TeamService {
     @Transactional
     public User removeStaff(String owner, Integer storeId, String username) {
         User u = users.findByUsername(username).orElseThrow(() -> new BusinessException("Account not found", 404));
-        if (!Roles.STAFF.equals(u.getRole()) || !storeId.equals(u.getStoreId())) {
+        if (!(Roles.STAFF.equals(u.getRole()) || Roles.RIDER.equals(u.getRole())) || !storeId.equals(u.getStoreId())) {
             throw new BusinessException("That person is not staff of your store", 403);
         }
         u.setRole(Roles.CUSTOMER);

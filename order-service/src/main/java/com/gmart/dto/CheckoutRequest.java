@@ -16,6 +16,15 @@ public class CheckoutRequest {
     private String cardCvv;
     private String cardHolderName;
 
+    /** Delivery map pin (optional). */
+    private Double deliveryLat;
+    private Double deliveryLng;
+
+    public Double getDeliveryLat() { return deliveryLat; }
+    public void setDeliveryLat(Double deliveryLat) { this.deliveryLat = deliveryLat; }
+    public Double getDeliveryLng() { return deliveryLng; }
+    public void setDeliveryLng(Double deliveryLng) { this.deliveryLng = deliveryLng; }
+
     // Optional coupon code, re-validated on the server
     private String couponCode;
 

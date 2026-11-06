@@ -23,6 +23,10 @@ public class TeamController {
     public record NewAccount(String username, String fullName, String email, String password) {
     }
 
+    /** Owner's new team member: role "staff" (default) or "rider". */
+    public record NewTeamMember(String username, String fullName, String email, String password, Long mobileNo, String role) {
+    }
+
     public record RoleChange(boolean superAdmin) {
     }
 
@@ -69,12 +73,22 @@ public class TeamController {
         return ResponseEntity.ok(ApiResponse.success("Team", team.storeTeam(CurrentUser.of(auth).requireStore())));
     }
 
+    /** Owner or staff: the store's riders (to assign one when sending an order out). */
+    @GetMapping("/store-riders")
+    @PreAuthorize("hasAnyAuthority('ROLE_STORE_OWNER','ROLE_STAFF')")
+    public ResponseEntity<ApiResponse<List<User>>> storeRiders(Authentication auth) {
+        return ResponseEntity.ok(ApiResponse.success("Riders", team.storeTeam(CurrentUser.of(auth).requireStore()).stream()
+                .filter(u -> com.gmart.security.Roles.RIDER.equals(u.getRole())).toList()));
+    }
+
     @PostMapping("/store-staff")
     @PreAuthorize("hasAuthority('ROLE_STORE_OWNER')")
-    public ResponseEntity<ApiResponse<User>> addStaff(Authentication auth, @RequestBody NewAccount body) {
+    public ResponseEntity<ApiResponse<User>> addStaff(Authentication auth, @RequestBody NewTeamMember body) {
         CurrentUser me = CurrentUser.of(auth);
-        return ResponseEntity.ok(ApiResponse.success("Staff member added",
-                team.createStaff(me.username(), me.requireStore(), body.username(), body.fullName(), body.email(), body.password())));
+        String role = "rider".equalsIgnoreCase(body.role()) ? com.gmart.security.Roles.RIDER : com.gmart.security.Roles.STAFF;
+        User added = team.createTeamMember(me.username(), me.requireStore(), body.username(), body.fullName(), body.email(),
+                body.password(), body.mobileNo(), role);
+        return ResponseEntity.ok(ApiResponse.success(com.gmart.security.Roles.RIDER.equals(role) ? "Rider added" : "Staff member added", added));
     }
 
     @DeleteMapping("/store-staff/{username}")

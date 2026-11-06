@@ -156,7 +156,7 @@ class StoreOrderRulesTest {
     void addingFromAnotherStoreAsksFirst() {
         when(catalog.product(5)).thenReturn(product(5, 2, "Fresh Basket"));
         when(cart.findByUserNameAndPaymentStatus("asha", "NP")).thenReturn(List.of(line(1)));
-        when(storeClient.get(1)).thenReturn(new StoreInfo(1, "GMart Indiranagar", "APPROVED", true, true, BigDecimal.TEN, null));
+        when(storeClient.get(1)).thenReturn(new StoreInfo(1, "GMart Indiranagar", "APPROVED", true, true, BigDecimal.TEN, null, null, null));
 
         assertThatThrownBy(() -> cartService.addToCart("asha", 5, 1, false))
                 .isInstanceOf(BusinessException.class)
@@ -182,7 +182,7 @@ class StoreOrderRulesTest {
     @Test
     void checkoutRefusedWhenTheStoreIsClosed() {
         when(cart.findByUserNameAndPaymentStatus("asha", "NP")).thenReturn(List.of(line(1)));
-        when(storeClient.get(1)).thenReturn(new StoreInfo(1, "GMart Indiranagar", "APPROVED", false, false, BigDecimal.TEN, null));
+        when(storeClient.get(1)).thenReturn(new StoreInfo(1, "GMart Indiranagar", "APPROVED", false, false, BigDecimal.TEN, null, null, null));
         when(storeClient.requireAcceptingOrders(1)).thenCallRealMethod();
 
         assertThatThrownBy(() -> orderService.checkout("asha", new CheckoutRequest("Home", "cod")))

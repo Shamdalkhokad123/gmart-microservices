@@ -13,6 +13,8 @@ public interface OrderDetailRepository extends JpaRepository<OrderDetail, Intege
 
     List<OrderDetail> findByStoreIdOrderByOrderDateDesc(Integer storeId);
 
+    List<OrderDetail> findByRiderUsernameOrderByOrderDateDesc(String riderUsername);
+
     List<OrderDetail> findByStatusIn(java.util.Collection<com.gmart.entity.OrderStatus> statuses);
 
     java.util.Optional<OrderDetail> findByRazorpayOrderId(String razorpayOrderId);

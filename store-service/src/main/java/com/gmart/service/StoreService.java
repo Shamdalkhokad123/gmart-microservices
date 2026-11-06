@@ -33,7 +33,8 @@ public class StoreService {
 
     /** What an applicant (or the owner, later) can fill in. */
     public record StoreForm(String name, String description, String legalName, String phone, String email,
-                            String address, String city, String pincode, String gstin, String fssai) {
+                            String address, String city, String pincode, String gstin, String fssai,
+                            Double latitude, Double longitude) {
     }
 
     /** Super admin settings. */
@@ -213,6 +214,11 @@ public class StoreService {
         s.setPincode(f.pincode().trim());
         s.setGstin(gstin);
         s.setFssai(fssai);
+        com.gmart.web.GeoPoint.validate(f.latitude(), f.longitude());
+        if (f.latitude() != null) {
+            s.setLatitude(f.latitude());
+            s.setLongitude(f.longitude());
+        }
     }
 
     private static void applyAdmin(Store s, AdminSettings settings) {

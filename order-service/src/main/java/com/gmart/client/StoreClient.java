@@ -15,7 +15,7 @@ public class StoreClient {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record StoreInfo(Integer id, String name, String status, boolean open, boolean acceptingOrders,
-                            BigDecimal commissionPercent, String razorpayAccountId) {
+                            BigDecimal commissionPercent, String razorpayAccountId, Double latitude, Double longitude) {
     }
 
     private final InternalClient http;

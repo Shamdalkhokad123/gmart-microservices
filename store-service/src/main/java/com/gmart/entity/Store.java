@@ -70,6 +70,15 @@ public class Store {
     @Column(length = 40)
     private String razorpayAccountId;
 
+    /** Map pin: where riders start from. */
+    private Double latitude;
+    private Double longitude;
+
+    public Double getLatitude() { return latitude; }
+    public void setLatitude(Double latitude) { this.latitude = latitude; }
+    public Double getLongitude() { return longitude; }
+    public void setLongitude(Double longitude) { this.longitude = longitude; }
+
     @Temporal(TemporalType.TIMESTAMP)
     @Column(nullable = false)
     private Date createdAt = new Date();

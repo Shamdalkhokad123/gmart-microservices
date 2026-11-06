@@ -23,7 +23,8 @@ public class ServiceClients {
     }
 
     public record PaidOrderRequest(String username, String shippingAddr, String couponCode,
-                                   String razorpayOrderId, String razorpayPaymentId, long amountPaise) {
+                                   String razorpayOrderId, String razorpayPaymentId, long amountPaise,
+                                   Double deliveryLat, Double deliveryLng) {
     }
 
     private static final ParameterizedTypeReference<JsonNode> JSON = new ParameterizedTypeReference<>() {};

@@ -123,6 +123,9 @@ public class PaymentService {
         payment.setCurrency(currency);
         payment.setCouponCode(quote.couponApplied() ? quote.couponCode() : null);
         payment.setShippingAddr(request.shippingAddr());
+        com.gmart.web.GeoPoint.validate(request.deliveryLat(), request.deliveryLng());
+        payment.setDeliveryLat(request.deliveryLat());
+        payment.setDeliveryLng(request.deliveryLng());
         payment.setStatus(PaymentTransaction.Status.CREATED);
         payment.setStoreId(store.id());
         payment.setLinkedAccountId(hasLinkedAccount ? store.razorpayAccountId() : null);
@@ -276,7 +279,8 @@ public class PaymentService {
                     return services.getOrder(locked.getOrderId()); // the other caller won the race
                 }
                 JsonNode order = services.createPaidOrder(new PaidOrderRequest(locked.getUsername(), locked.getShippingAddr(),
-                        locked.getCouponCode(), razorpayOrderId, razorpayPaymentId, locked.getAmountPaise()));
+                        locked.getCouponCode(), razorpayOrderId, razorpayPaymentId, locked.getAmountPaise(),
+                        locked.getDeliveryLat(), locked.getDeliveryLng()));
 
                 locked.setStatus(PaymentTransaction.Status.PAID);
                 meters.counter("gmart.payments", "outcome", "paid").increment();

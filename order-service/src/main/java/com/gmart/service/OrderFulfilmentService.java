@@ -67,7 +67,12 @@ public class OrderFulfilmentService {
                     if (secondsSince(o.getPackedAt(), now) >= RIDER_PICKUP_SECS) step(o, OrderStatus.OUT_FOR_DELIVERY);
                 }
                 case OUT_FOR_DELIVERY -> {
-                    if (secondsSince(o.getOutForDeliveryAt(), now) >= RIDE_SECS) step(o, OrderStatus.DELIVERED);
+                    long ridden = secondsSince(o.getOutForDeliveryAt(), now);
+                    if (ridden >= RIDE_SECS) {
+                        step(o, OrderStatus.DELIVERED);
+                    } else {
+                        moveRider(o, (double) ridden / RIDE_SECS);
+                    }
                 }
                 default -> { }
             }
@@ -81,6 +86,15 @@ public class OrderFulfilmentService {
         } catch (RuntimeException ignored) {
             // the order changed meanwhile (e.g. cancelled); try again next tick
         }
+    }
+
+    /** Simulated GPS: the rider moves along the straight line from the store to the customer. */
+    private void moveRider(OrderDetail o, double progress) {
+        if (o.getStoreLat() == null || o.getDeliveryLat() == null) return;
+        o.setRiderLat(o.getStoreLat() + (o.getDeliveryLat() - o.getStoreLat()) * progress);
+        o.setRiderLng(o.getStoreLng() + (o.getDeliveryLng() - o.getStoreLng()) * progress);
+        o.setRiderLocationAt(new Date());
+        orderRepository.save(o);
     }
 
     private static long secondsSince(Date d, long now) {

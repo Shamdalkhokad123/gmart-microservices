@@ -21,6 +21,40 @@ public class OrderController {
     private final OrderService orderService;
     private final com.gmart.service.OrderStatusService statusService;
     private final com.gmart.service.EarningsService earningsService;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.gmart.service.TrackingService trackingService;
+
+    /** Map data for the order page (customer, store team, super admin, assigned rider). Poll while out for delivery. */
+    @GetMapping("/{orderId}/tracking")
+    public ResponseEntity<ApiResponse<com.gmart.service.TrackingService.Tracking>> tracking(Authentication authentication,
+                                                                                          @PathVariable Integer orderId) {
+        return ResponseEntity.ok(ApiResponse.success("Tracking",
+                trackingService.tracking(com.gmart.security.CurrentUser.of(authentication), orderId)));
+    }
+
+    /** Rider: my deliveries. */
+    @GetMapping("/rider")
+    @PreAuthorize("hasAuthority('ROLE_RIDER')")
+    public ResponseEntity<ApiResponse<List<OrderDetail>>> riderOrders(Authentication authentication) {
+        return ResponseEntity.ok(ApiResponse.success("Deliveries", trackingService.riderOrders(com.gmart.security.CurrentUser.of(authentication))));
+    }
+
+    /** Rider's phone: current position (every few seconds while out for delivery). */
+    @PostMapping("/{orderId}/rider-location")
+    @PreAuthorize("hasAuthority('ROLE_RIDER')")
+    public ResponseEntity<ApiResponse<com.gmart.service.TrackingService.Tracking>> riderLocation(Authentication authentication,
+                                                                                               @PathVariable Integer orderId,
+                                                                                               @RequestBody Location location) {
+        return ResponseEntity.ok(ApiResponse.success("Location updated", trackingService.reportLocation(
+                com.gmart.security.CurrentUser.of(authentication), orderId, location.lat(), location.lng())));
+    }
+
+    /** Rider hands the order over. */
+    @PostMapping("/{orderId}/delivered")
+    @PreAuthorize("hasAuthority('ROLE_RIDER')")
+    public ResponseEntity<ApiResponse<OrderDetail>> riderDelivered(Authentication authentication, @PathVariable Integer orderId) {
+        return ResponseEntity.ok(ApiResponse.success("Delivered", trackingService.riderDelivered(com.gmart.security.CurrentUser.of(authentication), orderId)));
+    }
 
     public OrderController(OrderService orderService, com.gmart.service.OrderStatusService statusService,
                            com.gmart.service.EarningsService earningsService) {
@@ -30,7 +64,11 @@ public class OrderController {
     }
 
     /** Body for moving an order to its next fulfilment step (store staff). */
-    public record StatusUpdate(com.gmart.entity.OrderStatus status, String deliveryPartnerName, String deliveryPartnerPhone) {
+    public record StatusUpdate(com.gmart.entity.OrderStatus status, String deliveryPartnerName, String deliveryPartnerPhone,
+                               String riderUsername) {
+    }
+
+    public record Location(Double lat, Double lng) {
     }
 
     /** Store staff: confirm, pack, send out (with rider) and mark delivered. */
@@ -45,7 +83,7 @@ public class OrderController {
         }
         try {
             OrderDetail order = statusService.advance(com.gmart.security.CurrentUser.of(authentication), orderId,
-                    update.status(), update.deliveryPartnerName(), update.deliveryPartnerPhone());
+                    update.status(), update.deliveryPartnerName(), update.deliveryPartnerPhone(), update.riderUsername());
             return ResponseEntity.ok(ApiResponse.success("Order updated", order));
         } catch (com.gmart.web.BusinessException e) {
             return ResponseEntity.status(e.getStatus()).body(ApiResponse.error(e.getMessage()));

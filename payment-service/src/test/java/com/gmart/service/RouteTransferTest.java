@@ -62,7 +62,7 @@ class RouteTransferTest {
                 .thenReturn(Map.of("id", "order_X"));
         when(repo.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        service.createPayment("asha", new CreatePaymentRequest("Home", null));
+        service.createPayment("asha", new CreatePaymentRequest("Home", null, null, null));
 
         verify(razorpay).createOrder(eq(83200L), eq("INR"), anyString(), anyMap(), eq("acc_TESTSTORE0001"), eq(74430L));
         ArgumentCaptor<PaymentTransaction> saved = ArgumentCaptor.forClass(PaymentTransaction.class);
@@ -76,7 +76,7 @@ class RouteTransferTest {
     void storeWithoutLinkedAccountIsCashOnly() {
         when(services.quote("asha", null)).thenReturn(quote("304.00", "299.00", "0"));
         when(services.store(1)).thenReturn(new StoreInfo(1, "GMart Indiranagar", true, BigDecimal.TEN, null));
-        assertThatThrownBy(() -> service.createPayment("asha", new CreatePaymentRequest("Home", null)))
+        assertThatThrownBy(() -> service.createPayment("asha", new CreatePaymentRequest("Home", null, null, null)))
                 .hasMessage("GMart Indiranagar accepts cash on delivery only for now");
         verify(razorpay, never()).createOrder(anyLong(), anyString(), anyString(), anyMap(), any(), anyLong());
     }

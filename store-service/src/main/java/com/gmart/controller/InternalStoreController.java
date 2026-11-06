@@ -18,7 +18,8 @@ public class InternalStoreController {
 
     /** acceptingOrders = approved and open. */
     public record StoreInfo(Integer id, String name, String status, boolean open, boolean acceptingOrders,
-                            BigDecimal commissionPercent, String razorpayAccountId, String ownerUsername) {
+                            BigDecimal commissionPercent, String razorpayAccountId, String ownerUsername,
+                            Double latitude, Double longitude) {
     }
 
     private final StoreService service;
@@ -31,6 +32,6 @@ public class InternalStoreController {
     public ResponseEntity<ApiResponse<StoreInfo>> get(@PathVariable Integer id) {
         Store s = service.find(id);
         return ResponseEntity.ok(ApiResponse.success("Store", new StoreInfo(s.getId(), s.getName(), s.getStatus().name(),
-                s.isOpen(), s.isVisible() && s.isOpen(), s.getCommissionPercent(), s.getRazorpayAccountId(), s.getOwnerUsername())));
+                s.isOpen(), s.isVisible() && s.isOpen(), s.getCommissionPercent(), s.getRazorpayAccountId(), s.getOwnerUsername(), s.getLatitude(), s.getLongitude())));
     }
 }

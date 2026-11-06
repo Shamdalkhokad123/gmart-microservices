@@ -1,0 +1,118 @@
+package com.gmart.service;
+
+import com.gmart.entity.OrderDetail;
+import com.gmart.entity.OrderStatus;
+import com.gmart.repository.CartItemRepository;
+import com.gmart.repository.OrderDetailRepository;
+import com.gmart.security.CurrentUser;
+import com.gmart.web.BusinessException;
+import com.gmart.web.GeoPoint;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Date;
+import java.util.List;
+
+/**
+ * Map and live rider tracking. The rider's phone reports its position while an order is
+ * out for delivery; the customer's order page polls {@link #tracking}. Positions are only
+ * accepted and shown during the delivery, never before or after.
+ */
+@Service
+public class TrackingService {
+
+    /** What the order page needs to draw the map. Rider fields are null unless out for delivery. */
+    public record Tracking(Integer orderId, String status, Double storeLat, Double storeLng,
+                           Double deliveryLat, Double deliveryLng, String riderName, String riderPhone,
+                           Double riderLat, Double riderLng, Date riderLocationAt,
+                           Double remainingKm, Integer etaMinutes) {
+    }
+
+    private final OrderDetailRepository orders;
+    private final CartItemRepository items;
+    private final OrderStatusService statusService;
+    private final double riderSpeedKmh;
+
+    public TrackingService(OrderDetailRepository orders, CartItemRepository items, OrderStatusService statusService,
+                           @Value("${gmart.delivery.rider-speed-kmh:18}") double riderSpeedKmh) {
+        this.orders = orders;
+        this.items = items;
+        this.statusService = statusService;
+        this.riderSpeedKmh = riderSpeedKmh;
+    }
+
+    /** The customer who placed it, the store's team, the super admin, or the assigned rider. */
+    public Tracking tracking(CurrentUser me, Integer orderId) {
+        OrderDetail o = load(orderId);
+        boolean allowed = o.getUsername().equals(me.username()) || me.canManage(o.getStoreId()) || isAssignedRider(me, o);
+        if (!allowed) {
+            throw new BusinessException("Order not found", 404);
+        }
+        boolean live = o.getStatus() == OrderStatus.OUT_FOR_DELIVERY;
+        Double km = null;
+        Integer eta = null;
+        if (live && o.getRiderLat() != null && o.getDeliveryLat() != null) {
+            km = Math.round(GeoPoint.km(o.getRiderLat(), o.getRiderLng(), o.getDeliveryLat(), o.getDeliveryLng()) * 10) / 10.0;
+            eta = (int) Math.max(1, Math.ceil(km / riderSpeedKmh * 60));
+        }
+        return new Tracking(o.getOrderId(), o.getStatus() == null ? null : o.getStatus().name(),
+                o.getStoreLat(), o.getStoreLng(), o.getDeliveryLat(), o.getDeliveryLng(),
+                live ? o.getDeliveryPartnerName() : null, live ? o.getDeliveryPartnerPhone() : null,
+                live ? o.getRiderLat() : null, live ? o.getRiderLng() : null, live ? o.getRiderLocationAt() : null,
+                km, eta);
+    }
+
+    /** Rider's phone: current position, only for their own order while it's out for delivery. */
+    @Transactional
+    public Tracking reportLocation(CurrentUser me, Integer orderId, Double lat, Double lng) {
+        OrderDetail o = load(orderId);
+        requireAssignedRider(me, o);
+        if (o.getStatus() != OrderStatus.OUT_FOR_DELIVERY) {
+            throw new BusinessException("This delivery isn't in progress", 409);
+        }
+        if (lat == null || lng == null) {
+            throw new BusinessException("Location is required");
+        }
+        GeoPoint.validate(lat, lng);
+        o.setRiderLat(lat);
+        o.setRiderLng(lng);
+        o.setRiderLocationAt(new Date());
+        orders.save(o);
+        return tracking(me, orderId);
+    }
+
+    /** Rider's list: deliveries assigned to them, newest first (active ones first). */
+    public List<OrderDetail> riderOrders(CurrentUser me) {
+        if (!me.isRider()) {
+            throw new BusinessException("This is only for riders", 403);
+        }
+        return orders.findByRiderUsernameOrderByOrderDateDesc(me.username()).stream()
+                .sorted((a, b) -> Boolean.compare(b.getStatus() == OrderStatus.OUT_FOR_DELIVERY, a.getStatus() == OrderStatus.OUT_FOR_DELIVERY))
+                .limit(30)
+                .peek(o -> o.setItems(items.findByOrderId(o.getOrderId())))
+                .toList();
+    }
+
+    /** Rider hands the order over. Location sharing ends with it. */
+    @Transactional
+    public OrderDetail riderDelivered(CurrentUser me, Integer orderId) {
+        OrderDetail o = load(orderId);
+        requireAssignedRider(me, o);
+        return statusService.advance(null, orderId, OrderStatus.DELIVERED, null, null);
+    }
+
+    private OrderDetail load(Integer orderId) {
+        return orders.findById(orderId).orElseThrow(() -> new BusinessException("Order not found", 404));
+    }
+
+    private static boolean isAssignedRider(CurrentUser me, OrderDetail o) {
+        return me.isRider() && me.username().equals(o.getRiderUsername());
+    }
+
+    private static void requireAssignedRider(CurrentUser me, OrderDetail o) {
+        if (!isAssignedRider(me, o)) {
+            throw new BusinessException("This delivery isn't assigned to you", 403);
+        }
+    }
+}

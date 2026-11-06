@@ -18,7 +18,8 @@ public class InternalOrderController {
     }
 
     public record PaidOrderRequest(String username, String shippingAddr, String couponCode,
-                                   String razorpayOrderId, String razorpayPaymentId, long amountPaise) {
+                                   String razorpayOrderId, String razorpayPaymentId, long amountPaise,
+                                   Double deliveryLat, Double deliveryLng) {
     }
 
     private final OrderService orderService;
@@ -43,6 +44,8 @@ public class InternalOrderController {
         try {
             CheckoutRequest checkout = new CheckoutRequest(request.shippingAddr(), "razorpay");
             checkout.setCouponCode(request.couponCode());
+            checkout.setDeliveryLat(request.deliveryLat());
+            checkout.setDeliveryLng(request.deliveryLng());
             OrderDetail order = orderService.checkout(request.username(), checkout,
                     new OrderService.OnlinePayment(request.razorpayOrderId(), request.razorpayPaymentId(), request.amountPaise()));
             return ResponseEntity.ok(ApiResponse.success("Order placed", order));

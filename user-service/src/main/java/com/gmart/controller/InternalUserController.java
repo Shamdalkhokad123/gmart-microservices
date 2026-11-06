@@ -45,6 +45,8 @@ public class InternalUserController {
                     m.put("fullName", u.getFullName());
                     m.put("email", u.getEmail());
                     m.put("mobileNo", u.getMobileNo() == null ? null : String.valueOf(u.getMobileNo()));
+                    m.put("role", u.getRole());
+                    m.put("storeId", u.getStoreId());
                     return ResponseEntity.ok(ApiResponse.success("User", m));
                 })
                 .orElseGet(() -> ResponseEntity.status(404).body(ApiResponse.error("User not found")));

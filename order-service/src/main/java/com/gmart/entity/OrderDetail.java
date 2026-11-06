@@ -31,6 +31,36 @@ public class OrderDetail {
 
     private String username;
 
+    // --- Map and live tracking ---
+    private Double storeLat;
+    private Double storeLng;
+    private Double deliveryLat;
+    private Double deliveryLng;
+    /** Rider account assigned when the order is sent out (null if staff typed a name). */
+    private String riderUsername;
+    /** Rider's last reported position; only accepted and shown while out for delivery. */
+    private Double riderLat;
+    private Double riderLng;
+    @Temporal(TemporalType.TIMESTAMP)
+    private Date riderLocationAt;
+
+    public Double getStoreLat() { return storeLat; }
+    public void setStoreLat(Double storeLat) { this.storeLat = storeLat; }
+    public Double getStoreLng() { return storeLng; }
+    public void setStoreLng(Double storeLng) { this.storeLng = storeLng; }
+    public Double getDeliveryLat() { return deliveryLat; }
+    public void setDeliveryLat(Double deliveryLat) { this.deliveryLat = deliveryLat; }
+    public Double getDeliveryLng() { return deliveryLng; }
+    public void setDeliveryLng(Double deliveryLng) { this.deliveryLng = deliveryLng; }
+    public Double getRiderLat() { return riderLat; }
+    public void setRiderLat(Double riderLat) { this.riderLat = riderLat; }
+    public Double getRiderLng() { return riderLng; }
+    public void setRiderLng(Double riderLng) { this.riderLng = riderLng; }
+    public String getRiderUsername() { return riderUsername; }
+    public void setRiderUsername(String riderUsername) { this.riderUsername = riderUsername; }
+    public Date getRiderLocationAt() { return riderLocationAt; }
+    public void setRiderLocationAt(Date riderLocationAt) { this.riderLocationAt = riderLocationAt; }
+
     // --- Store (marketplace) ---
     @Column(name = "store_id")
     private Integer storeId;

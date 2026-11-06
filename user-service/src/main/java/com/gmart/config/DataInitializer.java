@@ -19,6 +19,7 @@ import java.util.List;
  *   admin / 12345678            super admin (platform)
  *   store_owner / password123   owner of store 1 (GMart Indiranagar)
  *   store_staff / password123   staff of store 1
+ *   store_rider / password123   rider of store 1 (shares live location on /rider)
  *   fresh_owner / password123   owner of store 2 (Fresh Basket Koramangala)
  *   john_doe / password123      customer
  */
@@ -49,12 +50,13 @@ public class DataInitializer implements CommandLineRunner {
         user("admin", "Super Administrator", "admin@gmart.com", 9876543210L, "12345678", Roles.SUPER_ADMIN, null);
         user("store_owner", "Ravi Sharma", "ravi@gmart-indiranagar.example", 9845000001L, "password123", Roles.STORE_OWNER, 1);
         user("store_staff", "Meena Rao", "meena@gmart-indiranagar.example", 9845000002L, "password123", Roles.STAFF, 1);
+        User rider = user("store_rider", "Ravi Kumar", "ravi.rider@gmart-indiranagar.example", 9845000004L, "password123", Roles.RIDER, 1);
         user("fresh_owner", "Anita Kulkarni", "anita@freshbasket.example", 9845000003L, "password123", Roles.STORE_OWNER, 2);
         user("john_doe", "John Doe", "john.doe@example.com", 9123456780L, "password123", Roles.CUSTOMER, null);
         System.out.println("Demo logins: admin/12345678 (super admin), store_owner, store_staff, fresh_owner, john_doe (password123)");
     }
 
-    private void user(String username, String fullName, String email, long mobile, String password, String role, Integer storeId) {
+    private User user(String username, String fullName, String email, long mobile, String password, String role, Integer storeId) {
         User u = new User();
         u.setUsername(username);
         u.setFullName(fullName);
@@ -63,7 +65,7 @@ public class DataInitializer implements CommandLineRunner {
         u.setPassWord(passwordEncoder.encode(password));
         u.setRole(role);
         u.setStoreId(storeId);
-        userRepository.save(u);
+        return userRepository.save(u);
     }
 
     private void seedAddresses() {
@@ -78,6 +80,8 @@ public class DataInitializer implements CommandLineRunner {
             home.setCity("Bengaluru");
             home.setPincode("560038");
             home.setDefaultAddress(true);
+            home.setLatitude(12.9784);
+            home.setLongitude(77.6408);
 
             Address work = new Address();
             work.setUsername("john_doe");
@@ -88,6 +92,8 @@ public class DataInitializer implements CommandLineRunner {
             work.setLandmark("Ecospace Signal");
             work.setCity("Bengaluru");
             work.setPincode("560103");
+            work.setLatitude(12.9279);
+            work.setLongitude(77.6814);
             addressRepository.saveAll(List.of(home, work));
         }
     }
