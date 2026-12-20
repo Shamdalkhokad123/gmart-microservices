@@ -99,7 +99,32 @@ public class TrackingService {
     public OrderDetail riderDelivered(CurrentUser me, Integer orderId) {
         OrderDetail o = load(orderId);
         requireAssignedRider(me, o);
+        o.setDeliveryFailedReason(null);
+        o.setDeliveryFailedAt(null);
+        orders.save(o);
         return statusService.advance(null, orderId, OrderStatus.DELIVERED, null, null);
+    }
+
+    /** Rider reports a failed delivery attempt with a structured reason (keeps order open for store follow-up). */
+    @Transactional
+    public OrderDetail reportFailedDelivery(CurrentUser me, Integer orderId, String reason) {
+        OrderDetail o = load(orderId);
+        if (!isAssignedRider(me, o) && !me.canManage(o.getStoreId())) {
+            throw new BusinessException("This delivery isn't assigned to you", 403);
+        }
+        if (o.getStatus() != OrderStatus.OUT_FOR_DELIVERY) {
+            throw new BusinessException("Only orders out for delivery can be marked as delivery failed", 409);
+        }
+        String clean = reason == null ? "" : reason.trim();
+        if (clean.isEmpty()) {
+            throw new BusinessException("Please choose a reason for the failed delivery", 400);
+        }
+        o.setDeliveryFailedReason(clean.length() > 200 ? clean.substring(0, 200) : clean);
+        o.setDeliveryFailedAt(new Date());
+        o.setRiderLat(null);
+        o.setRiderLng(null);
+        o.setRiderLocationAt(null);
+        return orders.save(o);
     }
 
     private OrderDetail load(Integer orderId) {

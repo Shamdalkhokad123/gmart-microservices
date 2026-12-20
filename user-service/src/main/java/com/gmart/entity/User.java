@@ -33,8 +33,18 @@ public class User {
     @Column(name = "store_id")
     private Integer storeId;
 
+    @Column(name = "is_deleted", nullable = false)
+    private boolean deleted = false;
+
+    @Column(name = "deleted_at")
+    private java.util.Date deletedAt;
+
     public Integer getStoreId() { return storeId; }
     public void setStoreId(Integer storeId) { this.storeId = storeId; }
+    public boolean isDeleted() { return deleted; }
+    public void setDeleted(boolean deleted) { this.deleted = deleted; }
+    public java.util.Date getDeletedAt() { return deletedAt; }
+    public void setDeletedAt(java.util.Date deletedAt) { this.deletedAt = deletedAt; }
 
     public User() {
     }

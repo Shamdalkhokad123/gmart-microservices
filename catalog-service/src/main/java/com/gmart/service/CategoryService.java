@@ -37,6 +37,9 @@ public class CategoryService {
     public Category updateCategory(Integer id, Category updated) {
         Category existing = getCategoryById(id);
         existing.setCategoryName(updated.getCategoryName());
+        existing.setNameHi(updated.getNameHi() == null || updated.getNameHi().isBlank() ? null : updated.getNameHi().trim());
+        existing.setNameMr(updated.getNameMr() == null || updated.getNameMr().isBlank() ? null : updated.getNameMr().trim());
+        existing.setNameKn(updated.getNameKn() == null || updated.getNameKn().isBlank() ? null : updated.getNameKn().trim());
         existing.setCategoryDesc(updated.getCategoryDesc());
         if (updated.getImageUrl() != null && !updated.getImageUrl().isBlank()) {
             existing.setImageUrl(updated.getImageUrl());

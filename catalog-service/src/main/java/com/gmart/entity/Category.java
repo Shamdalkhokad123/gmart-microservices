@@ -13,6 +13,15 @@ public class Category {
     @Column(nullable = false, unique = true)
     private String categoryName;
 
+    @Column(name = "name_hi")
+    private String nameHi;
+
+    @Column(name = "name_mr")
+    private String nameMr;
+
+    @Column(name = "name_kn")
+    private String nameKn;
+
     @Column(length = 500)
     private String categoryDesc;
 
@@ -37,6 +46,12 @@ public class Category {
     public void setCategoryId(Integer categoryId) { this.categoryId = categoryId; }
     public String getCategoryName() { return categoryName; }
     public void setCategoryName(String categoryName) { this.categoryName = categoryName; }
+    public String getNameHi() { return nameHi; }
+    public void setNameHi(String nameHi) { this.nameHi = nameHi; }
+    public String getNameMr() { return nameMr; }
+    public void setNameMr(String nameMr) { this.nameMr = nameMr; }
+    public String getNameKn() { return nameKn; }
+    public void setNameKn(String nameKn) { this.nameKn = nameKn; }
     public String getCategoryDesc() { return categoryDesc; }
     public void setCategoryDesc(String categoryDesc) { this.categoryDesc = categoryDesc; }
     public String getImageUrl() { return imageUrl; }

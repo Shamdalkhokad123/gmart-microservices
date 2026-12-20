@@ -56,6 +56,10 @@ public class AuthService {
 
         User user = userOpt.get();
 
+        if (user.isDeleted()) {
+            throw new BusinessException("This account has been deleted");
+        }
+
         if (!passwordMatches(user, password)) {
             throw new BusinessException("Invalid Login ID or Password");
         }

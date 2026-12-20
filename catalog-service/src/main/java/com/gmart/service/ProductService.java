@@ -85,6 +85,9 @@ public class ProductService {
         me.requireManage(existing.getStoreId());
         validate(updated);
         existing.setProductName(updated.getProductName());
+        existing.setNameHi(blankToNull(updated.getNameHi()));
+        existing.setNameMr(blankToNull(updated.getNameMr()));
+        existing.setNameKn(blankToNull(updated.getNameKn()));
         existing.setProductDesc(updated.getProductDesc());
         existing.setProductCategory(updated.getProductCategory());
         existing.setPrice(updated.getPrice());

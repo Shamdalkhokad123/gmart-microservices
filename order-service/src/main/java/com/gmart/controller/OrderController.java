@@ -56,6 +56,20 @@ public class OrderController {
         return ResponseEntity.ok(ApiResponse.success("Delivered", trackingService.riderDelivered(com.gmart.security.CurrentUser.of(authentication), orderId)));
     }
 
+    public record FailedDelivery(String reason) {
+    }
+
+    /** Rider (or store manager) reports a failed delivery attempt with a reason. */
+    @PostMapping("/{orderId}/delivery-failed")
+    @PreAuthorize("hasAnyAuthority('ROLE_RIDER','ROLE_STORE_OWNER','ROLE_STAFF','ROLE_SUPER_ADMIN')")
+    public ResponseEntity<ApiResponse<OrderDetail>> deliveryFailed(Authentication authentication,
+                                                                   @PathVariable Integer orderId,
+                                                                   @RequestBody FailedDelivery body) {
+        return ResponseEntity.ok(ApiResponse.success("Failed delivery reported",
+                trackingService.reportFailedDelivery(com.gmart.security.CurrentUser.of(authentication), orderId,
+                        body == null ? null : body.reason())));
+    }
+
     public OrderController(OrderService orderService, com.gmart.service.OrderStatusService statusService,
                            com.gmart.service.EarningsService earningsService) {
         this.orderService = orderService;

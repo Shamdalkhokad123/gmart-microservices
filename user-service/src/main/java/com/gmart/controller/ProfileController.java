@@ -28,6 +28,33 @@ public class ProfileController {
         }
     }
 
+    public record AvailabilityRequest(String status) {}
+    public record DeleteAccountRequest(String password) {}
+
+    @PutMapping("/availability")
+    public ResponseEntity<ApiResponse<ProfileDtos.ProfileView>> updateAvailability(
+            Authentication auth,
+            @RequestBody AvailabilityRequest req) {
+        try {
+            return ResponseEntity.ok(ApiResponse.success("Availability updated",
+                    profileService.updateAvailability(auth.getName(), req == null ? null : req.status())));
+        } catch (BusinessException e) {
+            return ResponseEntity.status(e.getStatus()).body(ApiResponse.error(e.getMessage()));
+        }
+    }
+
+    @PostMapping("/delete")
+    public ResponseEntity<ApiResponse<Void>> deleteAccount(
+            Authentication auth,
+            @RequestBody DeleteAccountRequest req) {
+        try {
+            profileService.deleteMyAccount(auth.getName(), req == null ? null : req.password());
+            return ResponseEntity.ok(ApiResponse.success("Your account has been permanently deleted and anonymised.", null));
+        } catch (BusinessException e) {
+            return ResponseEntity.status(e.getStatus()).body(ApiResponse.error(e.getMessage()));
+        }
+    }
+
     @PutMapping("/me")
     public ResponseEntity<ApiResponse<ProfileDtos.ProfileView>> updateMe(
             Authentication auth,

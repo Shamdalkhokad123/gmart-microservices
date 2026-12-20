@@ -113,6 +113,12 @@ public class OrderDetail {
     private String deliveryPartnerName;
     private String deliveryPartnerPhone;
 
+    @Column(name = "delivery_failed_reason", length = 200)
+    private String deliveryFailedReason;
+    @Temporal(TemporalType.TIMESTAMP)
+    @Column(name = "delivery_failed_at")
+    private Date deliveryFailedAt;
+
     /** Line items, filled in when a single order is fetched. */
     @Transient
     private List<CartItem> items = new ArrayList<>();
@@ -174,6 +180,10 @@ public class OrderDetail {
     public void setDeliveryPartnerName(String deliveryPartnerName) { this.deliveryPartnerName = deliveryPartnerName; }
     public String getDeliveryPartnerPhone() { return deliveryPartnerPhone; }
     public void setDeliveryPartnerPhone(String deliveryPartnerPhone) { this.deliveryPartnerPhone = deliveryPartnerPhone; }
+    public String getDeliveryFailedReason() { return deliveryFailedReason; }
+    public void setDeliveryFailedReason(String deliveryFailedReason) { this.deliveryFailedReason = deliveryFailedReason; }
+    public Date getDeliveryFailedAt() { return deliveryFailedAt; }
+    public void setDeliveryFailedAt(Date deliveryFailedAt) { this.deliveryFailedAt = deliveryFailedAt; }
     public List<CartItem> getItems() { return items; }
     public void setItems(List<CartItem> items) { this.items = items; }
 }

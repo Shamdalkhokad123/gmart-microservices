@@ -24,7 +24,10 @@ public interface ProductRepository extends JpaRepository<Product, Integer> {
               and (:storeId is null or p.storeId = :storeId)
               and (:category is null or lower(p.productCategory) = lower(:category))
               and (:q is null or lower(p.productName) like lower(concat('%', :q, '%'))
-                              or lower(p.productDesc) like lower(concat('%', :q, '%')))
+                              or lower(p.productDesc) like lower(concat('%', :q, '%'))
+                              or lower(p.nameHi) like lower(concat('%', :q, '%'))
+                              or lower(p.nameMr) like lower(concat('%', :q, '%'))
+                              or lower(p.nameKn) like lower(concat('%', :q, '%')))
             order by p.productId""")
     List<Product> findVisible(@Param("storeId") Integer storeId, @Param("category") String category, @Param("q") String q);
 

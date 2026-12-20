@@ -15,6 +15,15 @@ public class Product {
     @Column(nullable = false)
     private String productName;
 
+    @Column(name = "name_hi")
+    private String nameHi;
+
+    @Column(name = "name_mr")
+    private String nameMr;
+
+    @Column(name = "name_kn")
+    private String nameKn;
+
     @Column(length = 1000)
     private String productDesc;
 
@@ -69,6 +78,12 @@ public class Product {
     public void setProductId(Integer productId) { this.productId = productId; }
     public String getProductName() { return productName; }
     public void setProductName(String productName) { this.productName = productName; }
+    public String getNameHi() { return nameHi; }
+    public void setNameHi(String nameHi) { this.nameHi = nameHi; }
+    public String getNameMr() { return nameMr; }
+    public void setNameMr(String nameMr) { this.nameMr = nameMr; }
+    public String getNameKn() { return nameKn; }
+    public void setNameKn(String nameKn) { this.nameKn = nameKn; }
     public String getProductDesc() { return productDesc; }
     public void setProductDesc(String productDesc) { this.productDesc = productDesc; }
     public String getProductCategory() { return productCategory; }

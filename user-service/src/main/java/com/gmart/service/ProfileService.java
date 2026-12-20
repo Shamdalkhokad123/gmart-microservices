@@ -8,6 +8,7 @@ import com.gmart.repository.UserProfileRepository;
 import com.gmart.repository.UserRepository;
 import com.gmart.security.Roles;
 import com.gmart.web.BusinessException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,10 +20,94 @@ public class ProfileService {
 
     private final UserRepository users;
     private final UserProfileRepository profiles;
+    private final PasswordEncoder passwordEncoder;
 
-    public ProfileService(UserRepository users, UserProfileRepository profiles) {
+    @org.springframework.beans.factory.annotation.Autowired
+    public ProfileService(UserRepository users, UserProfileRepository profiles, PasswordEncoder passwordEncoder) {
         this.users = users;
         this.profiles = profiles;
+        this.passwordEncoder = passwordEncoder;
+    }
+
+    /** Backwards-compatible constructor for unit tests that don't exercise account deletion. */
+    public ProfileService(UserRepository users, UserProfileRepository profiles) {
+        this(users, profiles, null);
+    }
+
+    /** Rider quick toggle: Online ("Available") / Offline without touching other profile fields. */
+    @Transactional
+    public ProfileDtos.ProfileView updateAvailability(String username, String status) {
+        User user = users.findByUsername(username)
+                .orElseThrow(() -> new BusinessException("Account not found", 404));
+        if (!Roles.RIDER.equals(user.getRole())) {
+            throw new BusinessException("Only delivery riders can toggle availability", 403);
+        }
+        String clean = status == null ? "" : status.trim();
+        if (!List.of("Available", "Offline", "On delivery").contains(clean)) {
+            throw new BusinessException("Status must be Available, Offline, or On delivery", 400);
+        }
+        UserProfile p = profiles.findByCustId(user.getCustId()).orElseGet(() -> {
+            UserProfile np = new UserProfile();
+            np.setCustId(user.getCustId());
+            return np;
+        });
+        p.setAvailabilityStatus(clean);
+        p.setUpdatedAt(new Date());
+        profiles.save(p);
+        return toView(user, p);
+    }
+
+    /**
+     * Self-service account deletion (privacy-safe anonymisation):
+     * verifies password, blocks Super Admin lockout, scrubs PII, disables login forever,
+     * and preserves custId so historical order/tax records stay valid.
+     */
+    @Transactional
+    public void deleteMyAccount(String username, String currentPassword) {
+        User user = users.findByUsername(username)
+                .orElseThrow(() -> new BusinessException("Account not found", 404));
+        if (user.isDeleted()) {
+            throw new BusinessException("Account is already deleted", 400);
+        }
+        if (Roles.SUPER_ADMIN.equals(user.getRole())) {
+            throw new BusinessException("Super admin accounts cannot be self-deleted. Ask another super admin.", 403);
+        }
+        if (currentPassword == null || currentPassword.isBlank()) {
+            throw new BusinessException("Enter your current password to confirm account deletion", 400);
+        }
+        String stored = user.getPassWord();
+        boolean matches = stored != null && passwordEncoder.matches(currentPassword.trim(), stored);
+        if (!matches) {
+            throw new BusinessException("Incorrect password", 400);
+        }
+
+        // Scrub PII from user_details & lock out login permanently
+        user.setFullName("Deleted User");
+        user.setEmail("deleted-" + user.getCustId() + "-" + System.currentTimeMillis() + "@deleted.gmart.local");
+        user.setMobileNo(null);
+        user.setAddress(null);
+        user.setPassWord(passwordEncoder.encode(UUID.randomUUID().toString() + UUID.randomUUID()));
+        user.setDeleted(true);
+        user.setDeletedAt(new Date());
+        users.save(user);
+
+        // Scrub optional profile PII
+        profiles.findByCustId(user.getCustId()).ifPresent(p -> {
+            p.setBio(null);
+            p.setAvatarUrl(null);
+            p.setDateOfBirth(null);
+            p.setGender(null);
+            p.setShoppingNotes(null);
+            p.setVehicleNumber(null);
+            p.setLicenseNumber(null);
+            p.setEmergencyContact(null);
+            p.setBusinessPhone(null);
+            p.setAvailabilityStatus("Offline");
+            p.setEmailNotifications(false);
+            p.setSmsNotifications(false);
+            p.setUpdatedAt(new Date());
+            profiles.save(p);
+        });
     }
 
     public ProfileDtos.ProfileView getMyProfile(String username) {
