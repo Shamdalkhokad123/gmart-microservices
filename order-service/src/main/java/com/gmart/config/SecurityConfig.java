@@ -19,6 +19,7 @@ public class SecurityConfig {
                         .requestMatchers("/internal/**", "/error", "/h2-console/**", "/actuator/health/**", "/actuator/info", "/actuator/prometheus").permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/coupons/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/ratings/products/**", "/ratings/stores/**").permitAll()
                         .anyRequest().authenticated())
                 .build();
     }

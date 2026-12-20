@@ -1,0 +1,111 @@
+package com.gmart.service;
+
+import com.gmart.entity.OrderComplaint;
+import com.gmart.entity.OrderDetail;
+import com.gmart.repository.OrderComplaintRepository;
+import com.gmart.repository.OrderDetailRepository;
+import com.gmart.security.CurrentUser;
+import com.gmart.web.BusinessException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Date;
+import java.util.List;
+
+@Service
+public class ComplaintService {
+
+    public record CreateComplaintRequest(OrderComplaint.Category category, String subject, String description) {}
+    public record UpdateComplaintStatusRequest(OrderComplaint.Status status, String resolutionNote) {}
+
+    private final OrderDetailRepository orders;
+    private final OrderComplaintRepository complaints;
+
+    public ComplaintService(OrderDetailRepository orders, OrderComplaintRepository complaints) {
+        this.orders = orders;
+        this.complaints = complaints;
+    }
+
+    @Transactional
+    public OrderComplaint create(CurrentUser user, Integer orderId, CreateComplaintRequest req) {
+        OrderDetail order = orders.findById(orderId)
+                .orElseThrow(() -> new BusinessException("Order not found", 404));
+        if (!user.username().equals(order.getUsername())) {
+            throw new BusinessException("You can only raise a complaint on your own order", 403);
+        }
+        if (req == null || req.category() == null) {
+            throw new BusinessException("Please choose an issue category", 400);
+        }
+        String subject = req.subject() == null ? "" : req.subject().trim();
+        String description = req.description() == null ? "" : req.description().trim();
+        if (subject.isEmpty()) {
+            throw new BusinessException("Please enter a short subject", 400);
+        }
+        if (description.length() < 5) {
+            throw new BusinessException("Please describe the issue (at least 5 characters)", 400);
+        }
+
+        OrderComplaint c = new OrderComplaint();
+        c.setOrderId(orderId);
+        c.setUsername(user.username());
+        c.setStoreId(order.getStoreId());
+        c.setStoreName(order.getStoreName());
+        c.setCategory(req.category());
+        c.setSubject(subject.length() > 160 ? subject.substring(0, 160) : subject);
+        c.setDescription(description.length() > 2000 ? description.substring(0, 2000) : description);
+        c.setStatus(OrderComplaint.Status.OPEN);
+        Date now = new Date();
+        c.setCreatedAt(now);
+        c.setUpdatedAt(now);
+        return complaints.save(c);
+    }
+
+    public List<OrderComplaint> myComplaints(CurrentUser user) {
+        return complaints.findByUsernameOrderByCreatedAtDesc(user.username());
+    }
+
+    public List<OrderComplaint> forOrder(CurrentUser user, Integer orderId) {
+        OrderDetail order = orders.findById(orderId)
+                .orElseThrow(() -> new BusinessException("Order not found", 404));
+        if (!user.username().equals(order.getUsername()) && !user.canManage(order.getStoreId())) {
+            throw new BusinessException("Not allowed to view complaints for this order", 403);
+        }
+        return complaints.findByOrderIdOrderByCreatedAtDesc(orderId);
+    }
+
+    public List<OrderComplaint> manage(CurrentUser user, OrderComplaint.Status status) {
+        if (user.isSuperAdmin()) {
+            return status == null
+                    ? complaints.findAllByOrderByCreatedAtDesc()
+                    : complaints.findByStatusOrderByCreatedAtDesc(status);
+        }
+        Integer storeId = user.requireStore();
+        return status == null
+                ? complaints.findByStoreIdOrderByCreatedAtDesc(storeId)
+                : complaints.findByStoreIdAndStatusOrderByCreatedAtDesc(storeId, status);
+    }
+
+    @Transactional
+    public OrderComplaint updateStatus(CurrentUser user, Long id, UpdateComplaintStatusRequest req) {
+        OrderComplaint c = complaints.findById(id)
+                .orElseThrow(() -> new BusinessException("Complaint not found", 404));
+        user.requireManage(c.getStoreId());
+        if (req == null || req.status() == null) {
+            throw new BusinessException("Status is required", 400);
+        }
+        c.setStatus(req.status());
+        if (req.resolutionNote() != null) {
+            String note = req.resolutionNote().trim();
+            c.setResolutionNote(note.isEmpty() ? null : (note.length() > 1000 ? note.substring(0, 1000) : note));
+        }
+        c.setHandledBy(user.username());
+        Date now = new Date();
+        c.setUpdatedAt(now);
+        if (req.status() == OrderComplaint.Status.RESOLVED) {
+            c.setResolvedAt(now);
+        } else {
+            c.setResolvedAt(null);
+        }
+        return complaints.save(c);
+    }
+}
