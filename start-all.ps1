@@ -28,9 +28,10 @@ $services = @(
     @{ Name = "user-service";    Port = 8081 },
     @{ Name = "catalog-service"; Port = 8082 },
     @{ Name = "order-service";   Port = 8083 },
-    @{ Name = "payment-service"; Port = 8084 },
-    @{ Name = "store-service";   Port = 8085 },
-    @{ Name = "api-gateway";     Port = 8080 }
+    @{ Name = "payment-service";   Port = 8084 },
+    @{ Name = "store-service";     Port = 8085 },
+    @{ Name = "assistant-service"; Port = 8086 },
+    @{ Name = "api-gateway";       Port = 8080 }
 )
 
 foreach ($s in $services) {

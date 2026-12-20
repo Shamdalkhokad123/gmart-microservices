@@ -16,5 +16,7 @@ public interface CartItemRepository extends JpaRepository<CartItem, Integer> {
 
     List<CartItem> findByOrderId(Integer orderId);
 
+    List<CartItem> findByOrderIdIn(java.util.Collection<Integer> orderIds);
+
     Optional<CartItem> findByUserNameAndProductIdAndPaymentStatus(String userName, Integer productId, String paymentStatus);
 }

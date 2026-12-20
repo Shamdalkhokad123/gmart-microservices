@@ -30,6 +30,10 @@ spring:
           uri: ${PAYMENT_SERVICE_URI:http://localhost:8084}
           predicates:
             - Path=/api/payments/**
+        - id: assistant-service
+          uri: ${ASSISTANT_SERVICE_URI:http://localhost:8086}
+          predicates:
+            - Path=/api/assistant/**
       # CORS is handled here once (the services don't add CORS headers).
       # Production serves the site and /api from the same domain, so no other origin is needed;
       # set ALLOWED_ORIGINS (comma-separated) only if the site is on a different domain.

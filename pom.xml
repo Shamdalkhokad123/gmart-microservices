@@ -26,6 +26,7 @@
         <module>order-service</module>
         <module>payment-service</module>
         <module>store-service</module>
+        <module>assistant-service</module>
     </modules>
 
     <properties>

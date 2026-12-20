@@ -1,0 +1,79 @@
+package com.gmart.dto;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+
+import java.util.Date;
+import java.util.List;
+
+public final class AssistantDtos {
+
+    public record ChatRequest(
+            @NotBlank(message = "Message cannot be empty")
+            @Size(max = 2000, message = "Message is too long (max 2000 characters)")
+            String message,
+            Long conversationId,
+            String routeContext
+    ) {
+    }
+
+    public record DataTable(
+            String title,
+            List<String> columns,
+            List<List<String>> rows
+    ) {
+    }
+
+    public record ChatResponse(
+            Long conversationId,
+            String title,
+            String reply,
+            String mode,
+            String provider,
+            String periodLabel,
+            List<DataTable> tables,
+            List<String> suggestions,
+            List<String> warnings,
+            List<String> toolsUsed
+    ) {
+    }
+
+    public record ConversationSummary(
+            Long id,
+            String title,
+            Date updatedAt
+    ) {
+    }
+
+    public record MessageDto(
+            Long id,
+            String sender,
+            String content,
+            String mode,
+            String provider,
+            List<DataTable> tables,
+            List<String> warnings,
+            Date createdAt
+    ) {
+    }
+
+    public record ConversationDetail(
+            Long id,
+            String title,
+            Date updatedAt,
+            List<MessageDto> messages
+    ) {
+    }
+
+    public record StatusResponse(
+            String llmProvider,
+            String geminiModel,
+            boolean geminiConfigured,
+            String phase,
+            String role
+    ) {
+    }
+
+    private AssistantDtos() {
+    }
+}
