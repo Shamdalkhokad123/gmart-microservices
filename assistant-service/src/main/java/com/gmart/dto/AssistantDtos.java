@@ -24,6 +24,27 @@ public final class AssistantDtos {
     ) {
     }
 
+    /** Single plotted point inside an inline chart (actual or projected estimate). */
+    public record ChartPoint(
+            String label,
+            double value,
+            boolean projected
+    ) {
+        public ChartPoint(String label, double value) {
+            this(label, value, false);
+        }
+    }
+
+    /** Zero-dependency chart payload rendered as inline SVG inside the Angular chat panel. */
+    public record ChartData(
+            String title,
+            String type,      // "bar" | "line" | "donut"
+            String unit,      // "INR" | "COUNT" | "PCT"
+            String subtitle,
+            List<ChartPoint> points
+    ) {
+    }
+
     /** Phase 2: server-side action proposal awaiting explicit user confirmation. */
     public record PendingActionDto(
             String actionToken,
@@ -46,11 +67,19 @@ public final class AssistantDtos {
             String provider,
             String periodLabel,
             List<DataTable> tables,
+            List<ChartData> charts,
             List<String> suggestions,
             List<String> warnings,
             List<String> toolsUsed,
             PendingActionDto pendingAction
     ) {
+        public ChatResponse(Long conversationId, String title, String reply, String mode,
+                            String provider, String periodLabel, List<DataTable> tables,
+                            List<String> suggestions, List<String> warnings,
+                            List<String> toolsUsed, PendingActionDto pendingAction) {
+            this(conversationId, title, reply, mode, provider, periodLabel, tables,
+                    List.of(), suggestions, warnings, toolsUsed, pendingAction);
+        }
     }
 
     public record ActionExecutionResponse(
@@ -75,10 +104,16 @@ public final class AssistantDtos {
             String mode,
             String provider,
             List<DataTable> tables,
+            List<ChartData> charts,
             List<String> warnings,
             PendingActionDto pendingAction,
             Date createdAt
     ) {
+        public MessageDto(Long id, String sender, String content, String mode, String provider,
+                          List<DataTable> tables, List<String> warnings,
+                          PendingActionDto pendingAction, Date createdAt) {
+            this(id, sender, content, mode, provider, tables, List.of(), warnings, pendingAction, createdAt);
+        }
     }
 
     public record ConversationDetail(

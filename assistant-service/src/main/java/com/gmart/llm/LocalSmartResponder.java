@@ -4,6 +4,7 @@ import com.gmart.security.CurrentUser;
 import com.gmart.service.BusinessAnalyticsService;
 import com.gmart.service.GuideKnowledgeBase;
 import com.gmart.service.IntentAnalyzer;
+import com.gmart.service.PredictiveAnalyticsEngine;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -149,6 +150,43 @@ public class LocalSmartResponder {
               .append(val(snap.payments(), "refundedCount")).append(" refunded, ")
               .append(val(snap.payments(), "refundPendingCount")).append(" refund pending (failure/expired rate: ")
               .append(val(snap.payments(), "failureRatePercent")).append("%)\n");
+        }
+
+        if (snap.forecast() != null && (analysis.hasTopic("forecast") || analysis.hasTopic("overview") || analysis.hasTopic("revenue"))) {
+            PredictiveAnalyticsEngine.ForecastResult f = snap.forecast();
+            if (f.available()) {
+                sb.append("\n### Forecast (Estimate — ").append(f.confidence()).append(" confidence)\n");
+                sb.append("- **Projected next 7 days:** ")
+                  .append(BusinessAnalyticsService.inr(f.projected7DayRevenue()))
+                  .append(" (~").append(String.format(java.util.Locale.US, "%.1f", f.projected7DayOrders()))
+                  .append(" orders, trend: **").append(f.trendDirection()).append("**)\n");
+                sb.append("- **Projected next 30 days:** ")
+                  .append(BusinessAnalyticsService.inr(f.projected30DayRevenue())).append("\n");
+                sb.append("- **Observed daily average:** ")
+                  .append(BusinessAnalyticsService.inr(f.avgDailyRevenue()))
+                  .append("/day across ").append(f.observedDays()).append(" active day(s)\n");
+                sb.append("- *Note:* ").append(f.basisNote()).append("\n");
+            } else if (analysis.hasTopic("forecast")) {
+                sb.append("\n### Forecast (Estimate)\n- ").append(f.basisNote()).append("\n");
+            }
+            if (!f.stockoutRisks().isEmpty()) {
+                sb.append("\n### Stockout Risk Estimates\n");
+                for (String sr : f.stockoutRisks()) {
+                    sb.append("- ").append(sr).append("\n");
+                }
+            }
+        }
+
+        if (analysis.hasTopic("anomaly") || !snap.anomalies().isEmpty()) {
+            if (!snap.anomalies().isEmpty() && (analysis.hasTopic("anomaly") || analysis.hasTopic("overview"))) {
+                sb.append("\n### Anomaly Alerts (live checks)\n");
+                for (PredictiveAnalyticsEngine.Anomaly a : snap.anomalies()) {
+                    sb.append("- **[").append(a.severity()).append(" · ").append(a.category()).append("]** ")
+                      .append(a.message()).append("\n");
+                }
+            } else if (analysis.hasTopic("anomaly")) {
+                sb.append("\n### Anomaly Alerts\n- No critical anomalies detected across your current live metrics.\n");
+            }
         }
 
         if (!snap.recommendations().isEmpty()) {

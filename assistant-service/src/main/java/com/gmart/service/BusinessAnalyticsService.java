@@ -2,6 +2,7 @@ package com.gmart.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gmart.client.InternalClient;
+import com.gmart.dto.AssistantDtos.ChartData;
 import com.gmart.dto.AssistantDtos.DataTable;
 import com.gmart.security.CurrentUser;
 import org.slf4j.Logger;
@@ -53,6 +54,9 @@ public class BusinessAnalyticsService {
             Map<String, Object> payments,
             Map<String, Object> feedback,
             List<DataTable> tables,
+            List<ChartData> charts,
+            PredictiveAnalyticsEngine.ForecastResult forecast,
+            List<PredictiveAnalyticsEngine.Anomaly> anomalies,
             List<String> recommendations,
             List<String> warnings,
             List<String> toolsUsed
@@ -62,7 +66,7 @@ public class BusinessAnalyticsService {
                                  Map<String, Object> payments, List<DataTable> tables,
                                  List<String> recommendations, List<String> warnings,
                                  List<String> toolsUsed) {
-            this(orders, catalog, stores, users, payments, null, tables, recommendations, warnings, toolsUsed);
+            this(orders, catalog, stores, users, payments, null, tables, List.of(), null, List.of(), recommendations, warnings, toolsUsed);
         }
 
         public Map<String, Object> toContextMap() {
@@ -73,6 +77,8 @@ public class BusinessAnalyticsService {
             if (users != null) m.put("users", users);
             if (payments != null) m.put("payments", payments);
             if (feedback != null) m.put("feedback", feedback);
+            if (forecast != null && forecast.available()) m.put("forecastEstimate", forecast.toMap());
+            if (!anomalies.isEmpty()) m.put("detectedAnomalies", anomalies);
             if (!recommendations.isEmpty()) m.put("dataBackedRecommendations", recommendations);
             if (!warnings.isEmpty()) m.put("warnings", warnings);
             return m;
@@ -90,15 +96,17 @@ public class BusinessAnalyticsService {
         Map<String, Object> payments = null;
         Map<String, Object> feedback = null;
 
+        boolean wantsAdvanced = analysis.hasTopic("forecast") || analysis.hasTopic("anomaly");
         boolean wantsCatalog = analysis.hasTopic("products") || analysis.hasTopic("stock")
-                || analysis.hasTopic("overview") || analysis.hasTopic("recommendations");
+                || analysis.hasTopic("overview") || analysis.hasTopic("recommendations") || wantsAdvanced;
         boolean wantsStores = analysis.hasTopic("stores") || analysis.hasTopic("overview")
-                || analysis.hasTopic("recommendations");
+                || analysis.hasTopic("recommendations") || wantsAdvanced;
         boolean wantsUsers = analysis.hasTopic("customers") || analysis.hasTopic("overview");
         boolean wantsPayments = analysis.hasTopic("payments") || analysis.hasTopic("revenue")
-                || analysis.hasTopic("overview");
+                || analysis.hasTopic("overview") || wantsAdvanced;
         boolean wantsFeedback = analysis.hasTopic("feedback") || analysis.hasTopic("overview")
-                || analysis.hasTopic("recommendations") || analysis.hasTopic("stores") || analysis.hasTopic("products");
+                || analysis.hasTopic("recommendations") || analysis.hasTopic("stores")
+                || analysis.hasTopic("products") || wantsAdvanced;
 
         // Enforce strict RBAC before calling ANY internal service
         if ((user.isSuperAdmin() || user.isOwner() || user.isStaff()) && wantsCatalog) {
@@ -130,9 +138,18 @@ public class BusinessAnalyticsService {
         }
 
         List<DataTable> tables = buildTables(user, analysis, orders, catalog, stores, payments, feedback);
+        PredictiveAnalyticsEngine.ForecastResult forecast =
+                (user.isSuperAdmin() || user.isOwner() || user.isStaff())
+                        ? PredictiveAnalyticsEngine.forecast(orders, catalog)
+                        : null;
+        List<PredictiveAnalyticsEngine.Anomaly> anomalies =
+                (user.isSuperAdmin() || user.isOwner() || user.isStaff())
+                        ? PredictiveAnalyticsEngine.detectAnomalies(user, orders, catalog, payments, feedback)
+                        : List.of();
+        List<ChartData> charts = PredictiveAnalyticsEngine.buildCharts(user, analysis, orders, stores, payments, forecast);
         List<String> recommendations = buildRecommendations(user, orders, catalog, stores, payments, feedback);
 
-        return new AnalyticsSnapshot(orders, catalog, stores, users, payments, feedback, tables, recommendations, warnings, tools);
+        return new AnalyticsSnapshot(orders, catalog, stores, users, payments, feedback, tables, charts, forecast, anomalies, recommendations, warnings, tools);
     }
 
     private Map<String, Object> fetchOrders(CurrentUser user, IntentAnalyzer.DatePeriod period,

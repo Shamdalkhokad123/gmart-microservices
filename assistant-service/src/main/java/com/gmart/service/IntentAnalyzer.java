@@ -73,6 +73,9 @@ public final class IntentAnalyzer {
                 "compare", "growth", "trend", "report", "summary", "overview", "dashboard",
                 "insight", "recommend", "suggest", "metric", "analytics", "stat",
                 "rating", "review", "star", "complaint", "ticket", "feedback", "dissatisfied", "satisfied",
+                "forecast", "predict", "projection", "projected", "estimate", "expected", "future", "stockout", "run out", "shortage",
+                "anomal", "unusual", "abnormal", "spike", "drop", "risk", "alert", "health check", "red flag",
+                "chart", "graph", "visual", "plot", "breakdown",
                 "who are my", "most valuable", "show my", "list my", "latest order", "my order",
                 "assigned deliver", "my deliver", "failed payment", "payment failure");
 
@@ -137,6 +140,15 @@ public final class IntentAnalyzer {
         }
         if (matchesAny(q, "recommend", "suggest", "improve", "advice", "insight")) {
             t.add("recommendations");
+        }
+        if (matchesAny(q, "forecast", "predict", "projection", "projected", "next month", "next week", "future", "stockout", "run out", "shortage", "expected")) {
+            t.add("forecast");
+        }
+        if (matchesAny(q, "anomal", "unusual", "abnormal", "spike", "drop", "risk", "alert", "health check", "red flag")) {
+            t.add("anomaly");
+        }
+        if (matchesAny(q, "chart", "graph", "visual", "plot", "breakdown")) {
+            t.add("chart");
         }
         return t;
     }

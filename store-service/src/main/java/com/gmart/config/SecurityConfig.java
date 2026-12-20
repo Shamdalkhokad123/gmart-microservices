@@ -18,8 +18,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/internal/**", "/error", "/h2-console/**", "/actuator/health/**", "/actuator/info", "/actuator/prometheus").permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        // customers browse stores without signing in
-                        .requestMatchers(HttpMethod.GET, "/stores", "/stores/{id:\\d+}").permitAll()
+                        // customers browse stores and site/footer settings without signing in
+                        .requestMatchers(HttpMethod.GET, "/stores", "/stores/{id:\\d+}", "/stores/site-settings").permitAll()
                         .requestMatchers("/stores/admin/**").hasAuthority("ROLE_SUPER_ADMIN")
                         .anyRequest().authenticated())
                 .build();

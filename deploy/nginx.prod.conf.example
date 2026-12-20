@@ -1,0 +1,60 @@
+# Production nginx reverse-proxy template for GMart (HTTPS, single domain).
+# Copy to /etc/nginx/sites-available/gmart and replace <your-domain>.
+#
+#   sudo ln -s /etc/nginx/sites-available/gmart /etc/nginx/sites-enabled/gmart
+#   sudo nginx -t && sudo systemctl reload nginx
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name <your-domain>;
+
+    # Redirect all HTTP traffic to HTTPS (Let's Encrypt HTTP-01 challenge can live above if needed).
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name <your-domain>;
+
+    # TLS certificates (e.g. certbot --nginx -d <your-domain>)
+    ssl_certificate     /etc/letsencrypt/live/<your-domain>/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/<your-domain>/privkey.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers on;
+
+    client_max_body_size 10m;
+
+    # HSTS (enable after verifying HTTPS works everywhere)
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Content-Type-Options "nosniff" always;
+
+    # Backend API Gateway (published on localhost:8080 only)
+    # Razorpay webhook URL: https://<your-domain>/api/payments/razorpay/webhook
+    location /api/ {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        # Single-domain proxy: strip browser Origin so Spring CORS won't reject same-origin POST/PUT/DELETE.
+        proxy_set_header Origin            "";
+        proxy_read_timeout 60s;
+    }
+
+    # Angular 17 SSR frontend (published on localhost:4000 only)
+    # Note: frontend/server.ts already emits Permissions-Policy: camera=(), microphone=(self), geolocation=(self)
+    # for voice search and live delivery maps.
+    location / {
+        proxy_pass http://127.0.0.1:4000;
+        proxy_http_version 1.1;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header Upgrade           $http_upgrade;
+        proxy_set_header Connection        "upgrade";
+    }
+}

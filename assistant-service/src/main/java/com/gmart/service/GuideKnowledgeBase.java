@@ -183,10 +183,10 @@ public class GuideKnowledgeBase {
             }
             return List.of(
                     "Give me an overall business summary",
+                    "Forecast next 7 days revenue",
+                    "Detect anomalies and risks",
                     "Top 5 selling products this month",
-                    "Compare this month sales vs last month",
-                    "Which stores have the highest cancellation rate?",
-                    "How do I approve a store?"
+                    "Show sales and order chart"
             );
         }
         if (user.isOwner()) {
@@ -195,10 +195,10 @@ public class GuideKnowledgeBase {
             }
             return List.of(
                     "Show my store performance this month",
-                    "Compare my sales vs last month",
+                    "Forecast next 7 days revenue",
+                    "Detect anomalies and risks",
                     "Which products are low or out of stock?",
-                    "Show my top selling products",
-                    "How do I manage store staff and riders?"
+                    "Show my top selling products"
             );
         }
         if (user.isStaff()) {

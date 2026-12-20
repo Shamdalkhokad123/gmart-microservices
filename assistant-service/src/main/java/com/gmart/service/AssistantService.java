@@ -92,12 +92,14 @@ public class AssistantService {
         BusinessAnalyticsService.AnalyticsSnapshot snapshot = null;
         List<GuideKnowledgeBase.GuideEntry> guides = guideKb.findRelevant(user, request.message(), request.routeContext());
         List<DataTable> tables = List.of();
+        List<ChartData> charts = List.of();
         List<String> warnings = new ArrayList<>();
         List<String> toolsUsed = new ArrayList<>();
 
         if (analysis.mode() == IntentAnalyzer.Mode.ANALYST || analysis.mode() == IntentAnalyzer.Mode.HYBRID) {
             snapshot = analyticsService.gather(user, analysis);
             tables = snapshot.tables();
+            charts = snapshot.charts();
             warnings.addAll(snapshot.warnings());
             toolsUsed.addAll(snapshot.toolsUsed());
         }
@@ -137,7 +139,7 @@ public class AssistantService {
         asstMsg.setContent(reply);
         asstMsg.setMode(analysis.mode().name());
         asstMsg.setProvider(provider);
-        asstMsg.setMetadataJson(serializeMeta(tables, warnings, null));
+        asstMsg.setMetadataJson(serializeMeta(tables, charts, warnings, null));
         messageRepo.save(asstMsg);
 
         conv.setUpdatedAt(new Date());
@@ -148,7 +150,7 @@ public class AssistantService {
 
         return new ChatResponse(
                 conv.getId(), conv.getTitle(), reply, analysis.mode().name(), provider,
-                analysis.period().label(), tables, guideKb.suggestionsFor(user, request.routeContext()),
+                analysis.period().label(), tables, charts, guideKb.suggestionsFor(user, request.routeContext()),
                 warnings, toolsUsed, null
         );
     }
@@ -170,7 +172,7 @@ public class AssistantService {
         asstMsg.setContent(prop.reply());
         asstMsg.setMode("ACTION");
         asstMsg.setProvider("action-agent");
-        asstMsg.setMetadataJson(serializeMeta(List.of(), List.of(), prop.pendingAction()));
+        asstMsg.setMetadataJson(serializeMeta(List.of(), List.of(), List.of(), prop.pendingAction()));
         messageRepo.save(asstMsg);
 
         conv.setUpdatedAt(new Date());
@@ -227,7 +229,7 @@ public class AssistantService {
                 geminiClient.isConfigured() ? geminiClient.providerName() : "local-analytics",
                 geminiClient.getModel(),
                 geminiClient.isConfigured(),
-                "Phase 2 (Analyst, Guide & Action Agent)",
+                "Phase 3 (Analyst, Forecast, Anomalies, Charts, Guide & Action Agent)",
                 user.role()
         );
     }
@@ -269,7 +271,7 @@ public class AssistantService {
 
                 Strict rules:
                 1. Use ONLY the live data and guide entries provided in the prompt. NEVER invent numbers, orders, stores, or features.
-                2. Clearly separate Facts (from the data), Comparisons (vs previous period), and Recommendations (suggestions backed by the data).
+                2. Clearly separate Facts (from the data), Comparisons (vs previous period), Forecasts (always labelled as Estimates with confidence and basis), Anomaly Alerts, and Recommendations.
                 3. Respect role boundaries strictly — never speculate about data outside the user's scope or private customer details.
                 4. Never claim you executed a write action unless the Action Agent confirmation card confirmed success.
                 5. Format currency in Indian Rupees (₹).
@@ -302,10 +304,11 @@ public class AssistantService {
         return sb.toString();
     }
 
-    private String serializeMeta(List<DataTable> tables, List<String> warnings, PendingActionDto pendingAction) {
+    private String serializeMeta(List<DataTable> tables, List<ChartData> charts, List<String> warnings, PendingActionDto pendingAction) {
         try {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("tables", tables);
+            m.put("charts", charts);
             m.put("warnings", warnings);
             if (pendingAction != null) m.put("pendingAction", pendingAction);
             return objectMapper.writeValueAsString(m);
@@ -316,18 +319,20 @@ public class AssistantService {
 
     private MessageDto toDto(AssistantMessage m) {
         List<DataTable> tables = List.of();
+        List<ChartData> charts = List.of();
         List<String> warnings = List.of();
         PendingActionDto pa = null;
         if (m.getMetadataJson() != null && !m.getMetadataJson().isBlank()) {
             try {
                 Map<String, Object> meta = objectMapper.readValue(m.getMetadataJson(), new TypeReference<>() {});
                 if (meta.get("tables") != null) tables = objectMapper.convertValue(meta.get("tables"), new TypeReference<>() {});
+                if (meta.get("charts") != null) charts = objectMapper.convertValue(meta.get("charts"), new TypeReference<>() {});
                 if (meta.get("warnings") != null) warnings = objectMapper.convertValue(meta.get("warnings"), new TypeReference<>() {});
                 if (meta.get("pendingAction") != null) pa = objectMapper.convertValue(meta.get("pendingAction"), PendingActionDto.class);
             } catch (Exception ignored) {
             }
         }
-        return new MessageDto(m.getId(), m.getSender().name(), m.getContent(), m.getMode(), m.getProvider(), tables, warnings, pa, m.getCreatedAt());
+        return new MessageDto(m.getId(), m.getSender().name(), m.getContent(), m.getMode(), m.getProvider(), tables, charts, warnings, pa, m.getCreatedAt());
     }
 
     private static String truncate(String s, int max) {
