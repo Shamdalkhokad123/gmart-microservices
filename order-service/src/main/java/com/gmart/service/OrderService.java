@@ -164,6 +164,7 @@ public class OrderService {
         order.setStoreName(store.name());
         order.setCommissionPercent(store.commissionPercent());
         com.gmart.web.GeoPoint.validate(request.getDeliveryLat(), request.getDeliveryLng());
+        checkDeliveryRadius(store, request.getDeliveryLat(), request.getDeliveryLng());
         order.setStoreLat(store.latitude());
         order.setStoreLng(store.longitude());
         order.setDeliveryLat(request.getDeliveryLat());
@@ -211,6 +212,31 @@ public class OrderService {
                     "/orders/" + saved.getOrderId());
         }
         return saved;
+    }
+
+    /** Enforces the store's optional delivery radius when both store and delivery coordinates exist. */
+    static void checkDeliveryRadius(com.gmart.client.StoreClient.StoreInfo store, Double delLat, Double delLng) {
+        if (store == null || store.deliveryRadiusKm() == null
+                || store.latitude() == null || store.longitude() == null
+                || delLat == null || delLng == null) {
+            return;
+        }
+        double dist = haversineKm(store.latitude(), store.longitude(), delLat, delLng);
+        if (dist > store.deliveryRadiusKm()) {
+            throw new BusinessException(String.format(java.util.Locale.US,
+                    "Sorry, %s delivers within %.1f km. Your address is %.1f km away.",
+                    store.name(), store.deliveryRadiusKm(), dist), 400);
+        }
+    }
+
+    static double haversineKm(double lat1, double lng1, double lat2, double lng2) {
+        double r = 6371.0;
+        double dLat = Math.toRadians(lat2 - lat1);
+        double dLng = Math.toRadians(lng2 - lng1);
+        double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
+                + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2))
+                * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+        return r * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
     /** Any order (internal use, e.g. payment-service). */

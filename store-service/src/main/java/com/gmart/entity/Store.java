@@ -107,6 +107,13 @@ public class Store {
     @Column(length = 40)
     private String razorpayAccountId;
 
+    /** Optional maximum delivery distance in km (null = unrestricted). */
+    @Column(name = "delivery_radius_km")
+    private Double deliveryRadiusKm;
+
+    public Double getDeliveryRadiusKm() { return deliveryRadiusKm; }
+    public void setDeliveryRadiusKm(Double deliveryRadiusKm) { this.deliveryRadiusKm = deliveryRadiusKm; }
+
     /** Map pin: where riders start from. */
     private Double latitude;
     private Double longitude;

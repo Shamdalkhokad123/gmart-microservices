@@ -51,11 +51,20 @@ public class BusinessAnalyticsService {
             Map<String, Object> stores,
             Map<String, Object> users,
             Map<String, Object> payments,
+            Map<String, Object> feedback,
             List<DataTable> tables,
             List<String> recommendations,
             List<String> warnings,
             List<String> toolsUsed
     ) {
+        public AnalyticsSnapshot(Map<String, Object> orders, Map<String, Object> catalog,
+                                 Map<String, Object> stores, Map<String, Object> users,
+                                 Map<String, Object> payments, List<DataTable> tables,
+                                 List<String> recommendations, List<String> warnings,
+                                 List<String> toolsUsed) {
+            this(orders, catalog, stores, users, payments, null, tables, recommendations, warnings, toolsUsed);
+        }
+
         public Map<String, Object> toContextMap() {
             Map<String, Object> m = new LinkedHashMap<>();
             if (orders != null) m.put("orders", orders);
@@ -63,6 +72,7 @@ public class BusinessAnalyticsService {
             if (stores != null) m.put("stores", stores);
             if (users != null) m.put("users", users);
             if (payments != null) m.put("payments", payments);
+            if (feedback != null) m.put("feedback", feedback);
             if (!recommendations.isEmpty()) m.put("dataBackedRecommendations", recommendations);
             if (!warnings.isEmpty()) m.put("warnings", warnings);
             return m;
@@ -78,6 +88,7 @@ public class BusinessAnalyticsService {
         Map<String, Object> stores = null;
         Map<String, Object> users = null;
         Map<String, Object> payments = null;
+        Map<String, Object> feedback = null;
 
         boolean wantsCatalog = analysis.hasTopic("products") || analysis.hasTopic("stock")
                 || analysis.hasTopic("overview") || analysis.hasTopic("recommendations");
@@ -86,6 +97,8 @@ public class BusinessAnalyticsService {
         boolean wantsUsers = analysis.hasTopic("customers") || analysis.hasTopic("overview");
         boolean wantsPayments = analysis.hasTopic("payments") || analysis.hasTopic("revenue")
                 || analysis.hasTopic("overview");
+        boolean wantsFeedback = analysis.hasTopic("feedback") || analysis.hasTopic("overview")
+                || analysis.hasTopic("recommendations") || analysis.hasTopic("stores") || analysis.hasTopic("products");
 
         // Enforce strict RBAC before calling ANY internal service
         if ((user.isSuperAdmin() || user.isOwner() || user.isStaff()) && wantsCatalog) {
@@ -110,11 +123,16 @@ public class BusinessAnalyticsService {
                     .toUriString();
             payments = safeGet(paymentClient, uri, "payment.analytics", tools, warnings);
         }
+        if ((user.isSuperAdmin() || user.isOwner() || user.isStaff()) && wantsFeedback) {
+            Integer sid = user.isSuperAdmin() ? null : user.storeId();
+            feedback = safeGet(orderClient, buildUri("/internal/analytics/feedback", "storeId", sid),
+                    "order.feedback", tools, warnings);
+        }
 
-        List<DataTable> tables = buildTables(user, analysis, orders, catalog, stores, payments);
-        List<String> recommendations = buildRecommendations(user, orders, catalog, stores, payments);
+        List<DataTable> tables = buildTables(user, analysis, orders, catalog, stores, payments, feedback);
+        List<String> recommendations = buildRecommendations(user, orders, catalog, stores, payments, feedback);
 
-        return new AnalyticsSnapshot(orders, catalog, stores, users, payments, tables, recommendations, warnings, tools);
+        return new AnalyticsSnapshot(orders, catalog, stores, users, payments, feedback, tables, recommendations, warnings, tools);
     }
 
     private Map<String, Object> fetchOrders(CurrentUser user, IntentAnalyzer.DatePeriod period,
@@ -170,7 +188,8 @@ public class BusinessAnalyticsService {
     @SuppressWarnings("unchecked")
     private List<DataTable> buildTables(CurrentUser user, IntentAnalyzer.Analysis analysis,
                                         Map<String, Object> orders, Map<String, Object> catalog,
-                                        Map<String, Object> stores, Map<String, Object> payments) {
+                                        Map<String, Object> stores, Map<String, Object> payments,
+                                        Map<String, Object> feedback) {
         List<DataTable> tables = new ArrayList<>();
         if (orders != null) {
             if (analysis.hasTopic("products") || analysis.hasTopic("revenue") || analysis.hasTopic("overview")) {
@@ -262,13 +281,36 @@ public class BusinessAnalyticsService {
             tables.add(new DataTable("Payment Transactions Summary", List.of("Status", "Count", "Amount"), rows));
         }
 
+        if (feedback != null && (analysis.hasTopic("feedback") || analysis.hasTopic("stores") || analysis.hasTopic("products"))) {
+            List<Map<String, Object>> srs = (List<Map<String, Object>>) feedback.get("storeRatings");
+            if (srs != null && !srs.isEmpty() && user.isSuperAdmin()) {
+                List<List<String>> rows = srs.stream().limit(10).map(r -> List.of(
+                        str(r.get("storeName")), "★ " + str(r.get("avgRating")), str(r.get("count"))
+                )).toList();
+                tables.add(new DataTable("Store Ratings (lowest first)", List.of("Store", "Avg Rating", "Reviews"), rows));
+            }
+            List<Map<String, Object>> prs = (List<Map<String, Object>>) feedback.get("lowestRatedProducts");
+            if (prs != null && !prs.isEmpty()) {
+                List<List<String>> rows = prs.stream().limit(5).map(r -> List.of(
+                        str(r.get("productName")), "★ " + str(r.get("avgRating")), str(r.get("count"))
+                )).toList();
+                tables.add(new DataTable("Product Ratings", List.of("Product", "Avg Rating", "Reviews"), rows));
+            }
+            Map<String, Object> byCat = (Map<String, Object>) feedback.get("complaintsByCategory");
+            if (byCat != null && !byCat.isEmpty()) {
+                List<List<String>> rows = byCat.entrySet().stream()
+                        .map(e -> List.of(e.getKey().replace('_', ' '), str(e.getValue()))).toList();
+                tables.add(new DataTable("Complaints by Category", List.of("Category", "Tickets"), rows));
+            }
+        }
+
         return tables;
     }
 
     @SuppressWarnings("unchecked")
     private List<String> buildRecommendations(CurrentUser user, Map<String, Object> orders,
                                               Map<String, Object> catalog, Map<String, Object> stores,
-                                              Map<String, Object> payments) {
+                                              Map<String, Object> payments, Map<String, Object> feedback) {
         List<String> recs = new ArrayList<>();
         if (catalog != null) {
             int outCount = intVal(catalog.get("outOfStockCount"));
@@ -306,6 +348,16 @@ public class BusinessAnalyticsService {
             int pendingRefunds = intVal(payments.get("refundPendingCount"));
             if (pendingRefunds > 0) {
                 recs.add("Urgent refund alert: " + pendingRefunds + " payment(s) are stuck in REFUND_PENDING — check Admin → Payments and Razorpay Dashboard.");
+            }
+        }
+        if (feedback != null) {
+            int openComplaints = intVal(feedback.get("openComplaints"));
+            if (openComplaints > 0) {
+                recs.add("Customer support alert: " + openComplaints + " open complaint(s) awaiting review in Feedback & Complaints.");
+            }
+            double avgStore = doubleVal(feedback.get("avgStoreRating"));
+            if (intVal(feedback.get("totalOrderRatings")) >= 3 && avgStore > 0 && avgStore < 3.5) {
+                recs.add("Quality alert: average store rating is ★ " + avgStore + " — inspect recent complaints and fulfilment speed.");
             }
         }
         return recs;

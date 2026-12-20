@@ -118,6 +118,18 @@ public class LocalSmartResponder {
               .append(val(snap.catalog(), "outOfStockCount")).append(" out of stock, ")
               .append(val(snap.catalog(), "lowStockCount")).append(" low stock)\n");
         }
+
+        if (snap.feedback() != null) {
+            Map<String, Object> fb = snap.feedback();
+            sb.append("- **Ratings:** Store ★ ").append(val(fb, "avgStoreRating"))
+              .append(" | Delivery ★ ").append(val(fb, "avgDeliveryRating"))
+              .append(" (").append(val(fb, "totalOrderRatings")).append(" order ratings, ")
+              .append(val(fb, "totalProductRatings")).append(" product reviews)\n");
+            sb.append("- **Complaints:** ").append(val(fb, "totalComplaints")).append(" total (Open: ")
+              .append(val(fb, "openComplaints")).append(", In progress: ")
+              .append(val(fb, "inProgressComplaints")).append(", Resolved: ")
+              .append(val(fb, "resolvedComplaints")).append(")\n");
+        }
         if (snap.stores() != null && user.isSuperAdmin()) {
             sb.append("- **Stores:** ").append(val(snap.stores(), "totalStores")).append(" total (")
               .append(val(snap.stores(), "approvedCount")).append(" approved, ")

@@ -2,10 +2,17 @@ package com.gmart.controller;
 
 import com.gmart.dto.ApiResponse;
 import com.gmart.entity.CartItem;
+import com.gmart.entity.OrderComplaint;
 import com.gmart.entity.OrderDetail;
+import com.gmart.entity.OrderRating;
 import com.gmart.entity.OrderStatus;
+import com.gmart.entity.ProductRating;
 import com.gmart.repository.CartItemRepository;
+import com.gmart.repository.OrderComplaintRepository;
 import com.gmart.repository.OrderDetailRepository;
+import com.gmart.repository.OrderRatingRepository;
+import com.gmart.repository.ProductRatingRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -34,6 +41,101 @@ public class InternalAnalyticsOrderController {
 
     private final OrderDetailRepository orderRepository;
     private final CartItemRepository cartItemRepository;
+    private OrderRatingRepository orderRatingRepository;
+    private ProductRatingRepository productRatingRepository;
+    private OrderComplaintRepository orderComplaintRepository;
+
+    @Autowired(required = false)
+    void setFeedbackRepos(OrderRatingRepository orderRatingRepository,
+                          ProductRatingRepository productRatingRepository,
+                          OrderComplaintRepository orderComplaintRepository) {
+        this.orderRatingRepository = orderRatingRepository;
+        this.productRatingRepository = productRatingRepository;
+        this.orderComplaintRepository = orderComplaintRepository;
+    }
+
+    /** Zero-PII ratings & complaints summary for assistant-service. */
+    @GetMapping("/feedback")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> feedbackAnalytics(
+            @RequestParam(required = false) Integer storeId) {
+        List<OrderRating> ors = orderRatingRepository == null ? List.of()
+                : (storeId != null ? orderRatingRepository.findByStoreIdOrderByCreatedAtDesc(storeId)
+                : orderRatingRepository.findAll());
+        List<ProductRating> prs = productRatingRepository == null ? List.of()
+                : (storeId != null ? productRatingRepository.findTop100ByStoreIdOrderByCreatedAtDesc(storeId)
+                : productRatingRepository.findAll());
+        List<OrderComplaint> cs = orderComplaintRepository == null ? List.of()
+                : (storeId != null ? orderComplaintRepository.findByStoreIdOrderByCreatedAtDesc(storeId)
+                : orderComplaintRepository.findAll());
+
+        double avgStore = ors.stream().mapToInt(OrderRating::getStoreRating).average().orElse(0.0);
+        double avgDel = ors.stream().filter(r -> r.getDeliveryRating() != null)
+                .mapToInt(OrderRating::getDeliveryRating).average().orElse(0.0);
+
+        long openC = cs.stream().filter(c -> c.getStatus() == OrderComplaint.Status.OPEN).count();
+        long inProgC = cs.stream().filter(c -> c.getStatus() == OrderComplaint.Status.IN_PROGRESS).count();
+        long resC = cs.stream().filter(c -> c.getStatus() == OrderComplaint.Status.RESOLVED).count();
+
+        Map<String, Long> byCat = cs.stream()
+                .collect(Collectors.groupingBy(c -> c.getCategory().name(), TreeMap::new, Collectors.counting()));
+
+        Map<Integer, List<OrderRating>> byStore = ors.stream()
+                .filter(r -> r.getStoreId() != null)
+                .collect(Collectors.groupingBy(OrderRating::getStoreId));
+        List<Map<String, Object>> storeRatings = byStore.entrySet().stream().map(e -> {
+            List<OrderRating> list = e.getValue();
+            double avg = list.stream().mapToInt(OrderRating::getStoreRating).average().orElse(0);
+            String name = list.stream().map(OrderRating::getStoreName).filter(Objects::nonNull).findFirst()
+                    .orElse("Store #" + e.getKey());
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("storeId", e.getKey());
+            m.put("storeName", name);
+            m.put("avgRating", round1(avg));
+            m.put("count", list.size());
+            return m;
+        }).sorted(Comparator.comparingDouble(m -> (Double) m.get("avgRating"))).toList();
+
+        Map<Integer, List<ProductRating>> byProd = prs.stream()
+                .collect(Collectors.groupingBy(ProductRating::getProductId));
+        List<Map<String, Object>> prodSummaries = byProd.entrySet().stream().map(e -> {
+            List<ProductRating> list = e.getValue();
+            double avg = list.stream().mapToInt(ProductRating::getRating).average().orElse(0);
+            String name = list.stream().map(ProductRating::getProductName).filter(Objects::nonNull).findFirst()
+                    .orElse("Product #" + e.getKey());
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("productId", e.getKey());
+            m.put("productName", name);
+            m.put("avgRating", round1(avg));
+            m.put("count", list.size());
+            return m;
+        }).toList();
+
+        List<Map<String, Object>> lowestProducts = prodSummaries.stream()
+                .sorted(Comparator.comparingDouble(m -> (Double) m.get("avgRating")))
+                .limit(5).toList();
+        List<Map<String, Object>> topProducts = prodSummaries.stream()
+                .sorted(Comparator.<Map<String, Object>>comparingDouble(m -> (Double) m.get("avgRating")).reversed())
+                .limit(5).toList();
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("avgStoreRating", round1(avgStore));
+        out.put("avgDeliveryRating", round1(avgDel));
+        out.put("totalOrderRatings", ors.size());
+        out.put("totalProductRatings", prs.size());
+        out.put("openComplaints", openC);
+        out.put("inProgressComplaints", inProgC);
+        out.put("resolvedComplaints", resC);
+        out.put("totalComplaints", cs.size());
+        out.put("complaintsByCategory", byCat);
+        out.put("storeRatings", storeRatings);
+        out.put("lowestRatedProducts", lowestProducts);
+        out.put("topRatedProducts", topProducts);
+        return ResponseEntity.ok(ApiResponse.success("Feedback analytics", out));
+    }
+
+    private static double round1(double v) {
+        return Math.round(v * 10.0) / 10.0;
+    }
 
     public InternalAnalyticsOrderController(OrderDetailRepository orderRepository,
                                             CartItemRepository cartItemRepository) {

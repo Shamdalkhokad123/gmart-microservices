@@ -72,6 +72,7 @@ public final class IntentAnalyzer {
                 "refund", "cancel", "pending", "low stock", "out of stock", "inventory",
                 "compare", "growth", "trend", "report", "summary", "overview", "dashboard",
                 "insight", "recommend", "suggest", "metric", "analytics", "stat",
+                "rating", "review", "star", "complaint", "ticket", "feedback", "dissatisfied", "satisfied",
                 "who are my", "most valuable", "show my", "list my", "latest order", "my order",
                 "assigned deliver", "my deliver", "failed payment", "payment failure");
 
@@ -127,6 +128,9 @@ public final class IntentAnalyzer {
         }
         if (matchesAny(q, "order", "cancel", "pending", "placed", "packed", "delivered", "latest")) {
             t.add("orders");
+        }
+        if (matchesAny(q, "rating", "review", "star", "complaint", "ticket", "feedback", "issue", "dissatisfied", "satisfied")) {
+            t.add("feedback");
         }
         if (matchesAny(q, "overview", "summary", "dashboard", "report", "how is .* business", "performance")) {
             t.add("overview");

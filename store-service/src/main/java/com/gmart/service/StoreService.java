@@ -35,11 +35,12 @@ public class StoreService {
     /** What an applicant (or the owner, later) can fill in. */
     public record StoreForm(String name, String description, String legalName, String phone, String email,
                             String address, String city, String pincode, String gstin, String fssai,
-                            Double latitude, Double longitude, String openingTime, String closingTime) {
+                            Double latitude, Double longitude, String openingTime, String closingTime,
+                            Double deliveryRadiusKm) {
         public StoreForm(String name, String description, String legalName, String phone, String email,
                          String address, String city, String pincode, String gstin, String fssai,
                          Double latitude, Double longitude) {
-            this(name, description, legalName, phone, email, address, city, pincode, gstin, fssai, latitude, longitude, null, null);
+            this(name, description, legalName, phone, email, address, city, pincode, gstin, fssai, latitude, longitude, null, null, null);
         }
     }
 
@@ -233,6 +234,15 @@ public class StoreService {
         }
         s.setOpeningTime(openT);
         s.setClosingTime(closeT);
+        if (f.deliveryRadiusKm() != null) {
+            double r = f.deliveryRadiusKm();
+            if (Double.isNaN(r) || r < 0.5 || r > 100.0) {
+                throw new BusinessException("Delivery radius must be between 0.5 km and 100 km");
+            }
+            s.setDeliveryRadiusKm(Math.round(r * 10.0) / 10.0);
+        } else {
+            s.setDeliveryRadiusKm(null);
+        }
         com.gmart.web.GeoPoint.validate(f.latitude(), f.longitude());
         if (f.latitude() != null) {
             s.setLatitude(f.latitude());
