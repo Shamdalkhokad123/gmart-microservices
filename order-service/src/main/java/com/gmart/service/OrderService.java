@@ -43,6 +43,12 @@ public class OrderService {
     private final ApplicationEventPublisher eventPublisher;
     private final CatalogClient catalog;
     private final PaymentClient payments;
+    private com.gmart.client.UserClient userClient;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setUserClient(com.gmart.client.UserClient userClient) {
+        this.userClient = userClient;
+    }
     private final TransactionTemplate tx;
     private final int promisedMinutes;
     private final StockReleaseService stockReleases;
@@ -184,6 +190,9 @@ public class OrderService {
         order.setStatus(OrderStatus.PLACED);
         order.setEstimatedDeliveryAt(new Date(now.getTime() + promisedMinutes * 60_000L));
         OrderDetail saved = orderDetailRepository.save(order);
+        if (bill.isCouponApplied() && bill.getCouponCode() != null) {
+            pricingService.recordCouponUse(bill.getCouponCode());
+        }
 
         // Move cart lines onto the order
         for (CartItem item : cartItems) {
@@ -195,6 +204,12 @@ public class OrderService {
         // Sent to Kafka after commit; the store confirms it from there
         eventPublisher.publishEvent(OrderEvents.placed(saved));
         meters.counter("gmart.orders.placed", "payment", String.valueOf(request.getTrans())).increment();
+        if (userClient != null) {
+            userClient.notify(saved.getUsername(), "ORDER",
+                    "Order #" + saved.getOrderId() + " placed",
+                    "We've sent your order to " + (saved.getStoreName() != null ? saved.getStoreName() : "the store") + ".",
+                    "/orders/" + saved.getOrderId());
+        }
         return saved;
     }
 

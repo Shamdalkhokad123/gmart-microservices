@@ -54,6 +54,43 @@ public class Store {
     @Column(name = "is_open", nullable = false)
     private boolean open = true;
 
+    /** Optional daily opening/closing time (24h "HH:mm", Asia/Kolkata). Null = always open when manual toggle is on. */
+    @Column(name = "opening_time", length = 5)
+    private String openingTime;
+
+    @Column(name = "closing_time", length = 5)
+    private String closingTime;
+
+    public String getOpeningTime() { return openingTime; }
+    public void setOpeningTime(String openingTime) { this.openingTime = openingTime; }
+    public String getClosingTime() { return closingTime; }
+    public void setClosingTime(String closingTime) { this.closingTime = closingTime; }
+
+    /** Effective open status: manual toggle AND (if schedule set) current IST time is within hours. */
+    @JsonIgnore
+    public boolean isOpenNow() {
+        return isOpenAt(java.time.LocalTime.now(java.time.ZoneId.of("Asia/Kolkata")));
+    }
+
+    public boolean isOpenAt(java.time.LocalTime now) {
+        if (!open) return false;
+        if (openingTime == null || openingTime.isBlank() || closingTime == null || closingTime.isBlank()) {
+            return true;
+        }
+        try {
+            java.time.LocalTime from = java.time.LocalTime.parse(openingTime.trim());
+            java.time.LocalTime to = java.time.LocalTime.parse(closingTime.trim());
+            if (from.equals(to)) return true; // 24 hours
+            if (to.isAfter(from)) {
+                return !now.isBefore(from) && now.isBefore(to);
+            }
+            // Overnight hours e.g. 20:00 -> 02:00
+            return !now.isBefore(from) || now.isBefore(to);
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private Status status = Status.PENDING;

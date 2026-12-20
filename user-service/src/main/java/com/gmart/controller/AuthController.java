@@ -23,6 +23,9 @@ public class AuthController {
     @Autowired
     private com.gmart.web.RateLimiter limiter;
 
+    @Autowired
+    private com.gmart.service.PasswordResetService passwordResetService;
+
     /** Failed logins allowed per account, and login attempts per IP, in this window. */
     private static final java.time.Duration LOGIN_WINDOW = java.time.Duration.ofMinutes(15);
     private static final int MAX_FAILURES_PER_ACCOUNT = 5;
@@ -84,6 +87,33 @@ public class AuthController {
             return ResponseEntity.ok(ApiResponse.success("User registered successfully", registeredUser));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(ApiResponse.error(Errors.userMessage(e)));
+        }
+    }
+
+    public record ForgotRequest(String identifier) {}
+    public record ResetRequest(String token, String newPassword) {}
+
+    @PostMapping("/forgot-password")
+    public ResponseEntity<ApiResponse<com.gmart.service.PasswordResetService.RequestResult>> forgotPassword(
+            @RequestBody ForgotRequest body,
+            jakarta.servlet.http.HttpServletRequest http) {
+        try {
+            limiter.acquire("forgot-ip:" + com.gmart.web.RateLimiter.clientIp(http), 10, java.time.Duration.ofHours(1),
+                    "Too many reset requests. Please try again later.");
+            var result = passwordResetService.requestReset(body != null ? body.identifier() : null);
+            return ResponseEntity.ok(ApiResponse.success(result.message(), result));
+        } catch (com.gmart.web.BusinessException e) {
+            return ResponseEntity.status(e.getStatus()).body(ApiResponse.error(e.getMessage()));
+        }
+    }
+
+    @PostMapping("/reset-password")
+    public ResponseEntity<ApiResponse<Void>> resetPassword(@RequestBody ResetRequest body) {
+        try {
+            passwordResetService.resetPassword(body != null ? body.token() : null, body != null ? body.newPassword() : null);
+            return ResponseEntity.ok(ApiResponse.success("Password reset successfully. You can now sign in."));
+        } catch (com.gmart.web.BusinessException e) {
+            return ResponseEntity.status(e.getStatus()).body(ApiResponse.error(e.getMessage()));
         }
     }
 

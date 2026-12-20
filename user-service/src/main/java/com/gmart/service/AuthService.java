@@ -28,6 +28,9 @@ public class AuthService {
     @Autowired(required = false)
     private ProfileService profileService;
 
+    @Autowired(required = false)
+    private NotificationService notificationService;
+
     public AuthResponse login(LoginRequest request) {
         String usernameOrId = request.getUsername().trim();
         String password = request.getPassword().trim();
@@ -108,6 +111,12 @@ public class AuthService {
         User saved = userRepository.save(user);
         if (profileService != null) {
             profileService.saveRegistrationPreferences(saved, request);
+        }
+        if (notificationService != null) {
+            notificationService.create(saved.getUsername(), "SYSTEM",
+                    "Welcome to GMart!",
+                    "Your account is ready. Complete your preferences anytime in My Profile.",
+                    "/account/profile");
         }
         return saved;
     }

@@ -31,7 +31,8 @@ public class InternalStoreController {
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<StoreInfo>> get(@PathVariable Integer id) {
         Store s = service.find(id);
+        boolean openNow = s.isOpenNow();
         return ResponseEntity.ok(ApiResponse.success("Store", new StoreInfo(s.getId(), s.getName(), s.getStatus().name(),
-                s.isOpen(), s.isVisible() && s.isOpen(), s.getCommissionPercent(), s.getRazorpayAccountId(), s.getOwnerUsername(), s.getLatitude(), s.getLongitude())));
+                openNow, s.isVisible() && openNow, s.getCommissionPercent(), s.getRazorpayAccountId(), s.getOwnerUsername(), s.getLatitude(), s.getLongitude())));
     }
 }

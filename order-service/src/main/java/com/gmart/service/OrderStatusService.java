@@ -139,7 +139,32 @@ public class OrderStatusService {
         orderRepository.save(order);
         log.info("Order {} is now {}", orderId, next);
         eventPublisher.publishEvent(OrderEvents.status(order));
+        sendStatusNotification(order, next);
         return withItems(order);
+    }
+
+    private void sendStatusNotification(OrderDetail order, OrderStatus next) {
+        if (users == null || order.getUsername() == null) return;
+        String id = "#" + order.getOrderId();
+        String link = "/orders/" + order.getOrderId();
+        switch (next) {
+            case CONFIRMED -> users.notify(order.getUsername(), "ORDER", "Order " + id + " confirmed",
+                    "The store accepted your order and is getting it ready.", link);
+            case PACKED -> users.notify(order.getUsername(), "ORDER", "Order " + id + " packed",
+                    "Your items are packed and waiting for the delivery partner.", link);
+            case OUT_FOR_DELIVERY -> {
+                users.notify(order.getUsername(), "ORDER", "Order " + id + " out for delivery",
+                        (order.getDeliveryPartnerName() != null ? order.getDeliveryPartnerName() : "A rider")
+                                + " is on the way with your order.", link);
+                if (order.getRiderUsername() != null && !order.getRiderUsername().isBlank()) {
+                    users.notify(order.getRiderUsername(), "ORDER", "New delivery assigned: " + id,
+                            "Deliver to: " + (order.getShippingAddr() != null ? order.getShippingAddr() : "Customer address"), "/rider");
+                }
+            }
+            case DELIVERED -> users.notify(order.getUsername(), "ORDER", "Order " + id + " delivered",
+                    "Enjoy your order! You can rate your experience anytime.", link);
+            default -> { }
+        }
     }
 
     private OrderDetail withItems(OrderDetail order) {

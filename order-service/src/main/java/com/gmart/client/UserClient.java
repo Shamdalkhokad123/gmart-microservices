@@ -25,4 +25,21 @@ public class UserClient {
     public UserInfo get(String username) {
         return http.get("/internal/users/{username}", new ParameterizedTypeReference<UserInfo>() {}, username);
     }
+
+    /** Best-effort in-app notification push (never fails the caller transaction). */
+    public void notify(String recipientUsername, String type, String title, String message, String link) {
+        if (recipientUsername == null || recipientUsername.isBlank()) return;
+        try {
+            java.util.Map<String, String> body = new java.util.HashMap<>();
+            body.put("recipientUsername", recipientUsername);
+            body.put("type", type);
+            body.put("title", title);
+            body.put("message", message);
+            if (link != null) body.put("link", link);
+            http.post("/internal/notifications", body, new ParameterizedTypeReference<Object>() {});
+        } catch (Exception e) {
+            org.slf4j.LoggerFactory.getLogger(UserClient.class)
+                    .warn("Notification push failed for user '{}': {}", recipientUsername, e.getMessage());
+        }
+    }
 }

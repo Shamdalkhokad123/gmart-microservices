@@ -23,11 +23,13 @@ public class StoreController {
      */
     public record PublicStore(Integer id, String name, String description, String legalName, String address,
                               String city, String pincode, String phone, String gstin, String fssai,
-                              boolean open, boolean onlinePayments, Double latitude, Double longitude) {
+                              boolean open, boolean onlinePayments, Double latitude, Double longitude,
+                              String openingTime, String closingTime) {
         static PublicStore of(Store s, boolean allowWithoutRoute) {
             return new PublicStore(s.getId(), s.getName(), s.getDescription(), s.getLegalName(), s.getAddress(),
-                    s.getCity(), s.getPincode(), s.getPhone(), s.getGstin(), s.getFssai(), s.isOpen(),
-                    s.isOnlinePayments() || allowWithoutRoute, s.getLatitude(), s.getLongitude());
+                    s.getCity(), s.getPincode(), s.getPhone(), s.getGstin(), s.getFssai(), s.isOpenNow(),
+                    s.isOnlinePayments() || allowWithoutRoute, s.getLatitude(), s.getLongitude(),
+                    s.getOpeningTime(), s.getClosingTime());
         }
     }
 

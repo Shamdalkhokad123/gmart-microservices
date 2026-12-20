@@ -30,11 +30,17 @@ public class StoreService {
     private static final Pattern GSTIN = Pattern.compile("\\d{2}[A-Z]{5}\\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]");
     private static final Pattern FSSAI = Pattern.compile("\\d{14}");
     private static final Pattern RAZORPAY_ACCOUNT = Pattern.compile("acc_[A-Za-z0-9]{8,30}");
+    private static final Pattern TIME_HHMM = Pattern.compile("([01]\\d|2[0-3]):[0-5]\\d");
 
     /** What an applicant (or the owner, later) can fill in. */
     public record StoreForm(String name, String description, String legalName, String phone, String email,
                             String address, String city, String pincode, String gstin, String fssai,
-                            Double latitude, Double longitude) {
+                            Double latitude, Double longitude, String openingTime, String closingTime) {
+        public StoreForm(String name, String description, String legalName, String phone, String email,
+                         String address, String city, String pincode, String gstin, String fssai,
+                         Double latitude, Double longitude) {
+            this(name, description, legalName, phone, email, address, city, pincode, gstin, fssai, latitude, longitude, null, null);
+        }
     }
 
     /** Super admin settings. */
@@ -214,6 +220,19 @@ public class StoreService {
         s.setPincode(f.pincode().trim());
         s.setGstin(gstin);
         s.setFssai(fssai);
+        String openT = trim(f.openingTime());
+        String closeT = trim(f.closingTime());
+        if (openT != null && !TIME_HHMM.matcher(openT).matches()) {
+            throw new BusinessException("Opening time must be in 24-hour HH:mm format (e.g. 07:00)");
+        }
+        if (closeT != null && !TIME_HHMM.matcher(closeT).matches()) {
+            throw new BusinessException("Closing time must be in 24-hour HH:mm format (e.g. 23:00)");
+        }
+        if ((openT == null) != (closeT == null)) {
+            throw new BusinessException("Please set both opening and closing times (or leave both blank)");
+        }
+        s.setOpeningTime(openT);
+        s.setClosingTime(closeT);
         com.gmart.web.GeoPoint.validate(f.latitude(), f.longitude());
         if (f.latitude() != null) {
             s.setLatitude(f.latitude());

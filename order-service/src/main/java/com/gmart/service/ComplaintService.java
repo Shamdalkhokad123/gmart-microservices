@@ -20,6 +20,12 @@ public class ComplaintService {
 
     private final OrderDetailRepository orders;
     private final OrderComplaintRepository complaints;
+    private com.gmart.client.UserClient userClient;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setUserClient(com.gmart.client.UserClient userClient) {
+        this.userClient = userClient;
+    }
 
     public ComplaintService(OrderDetailRepository orders, OrderComplaintRepository complaints) {
         this.orders = orders;
@@ -57,7 +63,14 @@ public class ComplaintService {
         Date now = new Date();
         c.setCreatedAt(now);
         c.setUpdatedAt(now);
-        return complaints.save(c);
+        OrderComplaint saved = complaints.save(c);
+        if (userClient != null) {
+            userClient.notify(saved.getUsername(), "COMPLAINT",
+                    "Complaint received for Order #" + saved.getOrderId(),
+                    saved.getSubject() + " — our team will review it shortly.",
+                    "/orders/" + saved.getOrderId());
+        }
+        return saved;
     }
 
     public List<OrderComplaint> myComplaints(CurrentUser user) {
@@ -106,6 +119,14 @@ public class ComplaintService {
         } else {
             c.setResolvedAt(null);
         }
-        return complaints.save(c);
+        OrderComplaint saved = complaints.save(c);
+        if (userClient != null) {
+            String note = saved.getResolutionNote() != null ? " — " + saved.getResolutionNote() : "";
+            userClient.notify(saved.getUsername(), "COMPLAINT",
+                    "Complaint updated for Order #" + saved.getOrderId(),
+                    "Status is now " + saved.getStatus().name().replace('_', ' ') + note,
+                    "/orders/" + saved.getOrderId());
+        }
+        return saved;
     }
 }
