@@ -13,7 +13,7 @@ spring:
         - id: user-service
           uri: ${USER_SERVICE_URI:http://localhost:8081}
           predicates:
-            - Path=/api/auth/**,/api/users/**,/api/addresses/**,/api/employees/**,/api/contact/**,/api/contact
+            - Path=/api/auth/**,/api/users/**,/api/profile/**,/api/profile,/api/addresses/**,/api/employees/**,/api/contact/**,/api/contact
         - id: catalog-service
           uri: ${CATALOG_SERVICE_URI:http://localhost:8082}
           predicates:

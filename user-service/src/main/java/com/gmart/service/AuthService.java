@@ -25,6 +25,9 @@ public class AuthService {
     @Autowired
     private JwtTokenProvider jwtTokenProvider;
 
+    @Autowired(required = false)
+    private ProfileService profileService;
+
     public AuthResponse login(LoginRequest request) {
         String usernameOrId = request.getUsername().trim();
         String password = request.getPassword().trim();
@@ -102,7 +105,11 @@ public class AuthService {
         user.setAddress(request.getAddress());
         user.setRole(com.gmart.security.Roles.CUSTOMER);
 
-        return userRepository.save(user);
+        User saved = userRepository.save(user);
+        if (profileService != null) {
+            profileService.saveRegistrationPreferences(saved, request);
+        }
+        return saved;
     }
 
     /** New passwords: customers at least 8 characters; super admins, owners and staff 12. */

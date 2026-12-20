@@ -27,6 +27,17 @@ public class RegisterRequest {
 
     private String address;
 
+    // Optional initial choices, likes and preferences collected during sign-up
+    private String dietaryPreference;
+    private java.util.List<String> favoriteCategories;
+    private String preferredLanguage;
+    private String preferredPayment;
+    private String preferredDeliverySlot;
+    private String householdSize;
+    private String shoppingNotes;
+    private Boolean emailNotifications;
+    private Boolean smsNotifications;
+
     public RegisterRequest() {
     }
 
@@ -95,4 +106,23 @@ public class RegisterRequest {
     public void setAddress(String address) {
         this.address = address;
     }
+
+    public String getDietaryPreference() { return dietaryPreference; }
+    public void setDietaryPreference(String dietaryPreference) { this.dietaryPreference = dietaryPreference; }
+    public java.util.List<String> getFavoriteCategories() { return favoriteCategories; }
+    public void setFavoriteCategories(java.util.List<String> favoriteCategories) { this.favoriteCategories = favoriteCategories; }
+    public String getPreferredLanguage() { return preferredLanguage; }
+    public void setPreferredLanguage(String preferredLanguage) { this.preferredLanguage = preferredLanguage; }
+    public String getPreferredPayment() { return preferredPayment; }
+    public void setPreferredPayment(String preferredPayment) { this.preferredPayment = preferredPayment; }
+    public String getPreferredDeliverySlot() { return preferredDeliverySlot; }
+    public void setPreferredDeliverySlot(String preferredDeliverySlot) { this.preferredDeliverySlot = preferredDeliverySlot; }
+    public String getHouseholdSize() { return householdSize; }
+    public void setHouseholdSize(String householdSize) { this.householdSize = householdSize; }
+    public String getShoppingNotes() { return shoppingNotes; }
+    public void setShoppingNotes(String shoppingNotes) { this.shoppingNotes = shoppingNotes; }
+    public Boolean getEmailNotifications() { return emailNotifications; }
+    public void setEmailNotifications(Boolean emailNotifications) { this.emailNotifications = emailNotifications; }
+    public Boolean getSmsNotifications() { return smsNotifications; }
+    public void setSmsNotifications(Boolean smsNotifications) { this.smsNotifications = smsNotifications; }
 }
