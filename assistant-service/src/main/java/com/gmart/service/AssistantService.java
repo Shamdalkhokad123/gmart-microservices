@@ -23,11 +23,9 @@ import java.time.LocalDate;
 import java.util.*;
 
 /**
- * Main orchestrator for GMart AI Business Assistant (Phase 1):
- * - Detects intent/topics/date period & follow-up context
- * - Fetches strictly role-scoped live analytics & matching guide entries
- * - Calls Gemini (when configured) or falls back to LocalSmartResponder
- * - Persists conversation messages & audit logs in gmart_assistant_db
+ * Main orchestrator for GMart AI Business Assistant (Phase 2):
+ * - Phase 1: Role-aware Guide, read-only live Analytics, Gemini + Local fallback
+ * - Phase 2: Action Agent with server-side confirmation tokens & strict JWT forwarding
  */
 @Service
 public class AssistantService {
@@ -39,6 +37,7 @@ public class AssistantService {
     private final AssistantAuditLogRepository auditRepo;
     private final BusinessAnalyticsService analyticsService;
     private final GuideKnowledgeBase guideKb;
+    private final ActionExecutorService actionExecutor;
     private final GeminiLlmClient geminiClient;
     private final LocalSmartResponder localResponder;
     private final ObjectMapper objectMapper;
@@ -48,6 +47,7 @@ public class AssistantService {
                             AssistantAuditLogRepository auditRepo,
                             BusinessAnalyticsService analyticsService,
                             GuideKnowledgeBase guideKb,
+                            ActionExecutorService actionExecutor,
                             GeminiLlmClient geminiClient,
                             LocalSmartResponder localResponder,
                             ObjectMapper objectMapper) {
@@ -56,13 +56,14 @@ public class AssistantService {
         this.auditRepo = auditRepo;
         this.analyticsService = analyticsService;
         this.guideKb = guideKb;
+        this.actionExecutor = actionExecutor;
         this.geminiClient = geminiClient;
         this.localResponder = localResponder;
         this.objectMapper = objectMapper;
     }
 
     @Transactional
-    public ChatResponse chat(CurrentUser user, ChatRequest request) {
+    public ChatResponse chat(CurrentUser user, ChatRequest request, String bearerHeader) {
         long start = System.currentTimeMillis();
         AssistantConversation conv = resolveOrCreateConversation(user, request);
         List<AssistantMessage> existing = messageRepo.findByConversationIdOrderByCreatedAtAscIdAsc(conv.getId());
@@ -73,9 +74,14 @@ public class AssistantService {
                 .map(AssistantMessage::getContent)
                 .orElse(null);
 
+        // Phase 2: check if user is requesting an executable GMart action
+        ActionParser.ParsedAction parsedAction = bearerHeader != null ? ActionParser.parse(request.message()) : null;
+        if (parsedAction != null) {
+            return handleActionProposal(user, conv, request, parsedAction, bearerHeader, start);
+        }
+
         IntentAnalyzer.Analysis analysis = IntentAnalyzer.analyze(request.message(), prevUserMsg, LocalDate.now());
 
-        // Persist user message
         AssistantMessage userMsg = new AssistantMessage();
         userMsg.setConversationId(conv.getId());
         userMsg.setSender(AssistantMessage.Sender.USER);
@@ -96,10 +102,11 @@ public class AssistantService {
             toolsUsed.addAll(snapshot.toolsUsed());
         }
 
-        String actionNote = analysis.actionRequested() ? guideKb.describePhase1ActionLimit(user, request.message()) : null;
+        String actionNote = analysis.actionRequested()
+                ? "I didn't match an exact action command yet — try phrasing like: *\"Change stock of Strawberry to 25\"*, *\"Mark my store closed\"*, *\"Accept order #1\"*, *\"Cancel order #1\"*, or *\"Create category Organic Honey\"*."
+                : null;
         String provider;
         String reply;
-        boolean success = true;
         String errorMessage = null;
 
         if (geminiClient.isConfigured() && analysis.mode() != IntentAnalyzer.Mode.GENERAL) {
@@ -124,46 +131,69 @@ public class AssistantService {
             provider = "local-analytics";
         }
 
-        // Persist assistant message
         AssistantMessage asstMsg = new AssistantMessage();
         asstMsg.setConversationId(conv.getId());
         asstMsg.setSender(AssistantMessage.Sender.ASSISTANT);
         asstMsg.setContent(reply);
         asstMsg.setMode(analysis.mode().name());
         asstMsg.setProvider(provider);
-        asstMsg.setMetadataJson(serializeMeta(tables, warnings));
+        asstMsg.setMetadataJson(serializeMeta(tables, warnings, null));
         messageRepo.save(asstMsg);
 
         conv.setUpdatedAt(new Date());
         conversationRepo.save(conv);
 
-        // Audit log
-        AssistantAuditLog audit = new AssistantAuditLog();
-        audit.setUsername(user.username());
-        audit.setRole(user.role());
-        audit.setStoreId(user.storeId());
-        audit.setConversationId(conv.getId());
-        audit.setIntent(analysis.mode().name());
-        audit.setTopics(truncate(String.join(",", analysis.topics()), 250));
-        audit.setToolsUsed(truncate(String.join(",", toolsUsed), 490));
-        audit.setProvider(provider);
-        audit.setLatencyMs((int) (System.currentTimeMillis() - start));
-        audit.setSuccess(success);
-        audit.setErrorMessage(errorMessage);
-        auditRepo.save(audit);
+        saveAudit(user, conv.getId(), analysis.mode().name(), String.join(",", analysis.topics()),
+                String.join(",", toolsUsed), provider, start, true, errorMessage);
 
         return new ChatResponse(
-                conv.getId(),
-                conv.getTitle(),
-                reply,
-                analysis.mode().name(),
-                provider,
-                analysis.period().label(),
-                tables,
-                guideKb.suggestionsFor(user, request.routeContext()),
-                warnings,
-                toolsUsed
+                conv.getId(), conv.getTitle(), reply, analysis.mode().name(), provider,
+                analysis.period().label(), tables, guideKb.suggestionsFor(user, request.routeContext()),
+                warnings, toolsUsed, null
         );
+    }
+
+    private ChatResponse handleActionProposal(CurrentUser user, AssistantConversation conv, ChatRequest request,
+                                              ActionParser.ParsedAction parsed, String bearerHeader, long start) {
+        AssistantMessage userMsg = new AssistantMessage();
+        userMsg.setConversationId(conv.getId());
+        userMsg.setSender(AssistantMessage.Sender.USER);
+        userMsg.setContent(request.message().trim());
+        userMsg.setMode("ACTION");
+        messageRepo.save(userMsg);
+
+        ActionExecutorService.ProposalResult prop = actionExecutor.propose(user, conv.getId(), parsed, bearerHeader);
+
+        AssistantMessage asstMsg = new AssistantMessage();
+        asstMsg.setConversationId(conv.getId());
+        asstMsg.setSender(AssistantMessage.Sender.ASSISTANT);
+        asstMsg.setContent(prop.reply());
+        asstMsg.setMode("ACTION");
+        asstMsg.setProvider("action-agent");
+        asstMsg.setMetadataJson(serializeMeta(List.of(), List.of(), prop.pendingAction()));
+        messageRepo.save(asstMsg);
+
+        conv.setUpdatedAt(new Date());
+        conversationRepo.save(conv);
+
+        saveAudit(user, conv.getId(), "ACTION_PROPOSE", parsed.type().name(),
+                "action.propose." + parsed.type().name().toLowerCase(Locale.ROOT),
+                "action-agent", start, prop.allowed(), prop.allowed() ? null : prop.reply());
+
+        return new ChatResponse(
+                conv.getId(), conv.getTitle(), prop.reply(), "ACTION", "action-agent",
+                "Action Agent", List.of(), guideKb.suggestionsFor(user, request.routeContext()),
+                List.of(), List.of("action." + parsed.type().name().toLowerCase(Locale.ROOT)),
+                prop.pendingAction()
+        );
+    }
+
+    public ActionExecutionResponse confirmAction(CurrentUser user, String token, String bearerHeader) {
+        return actionExecutor.confirm(user, token, bearerHeader);
+    }
+
+    public ActionExecutionResponse cancelAction(CurrentUser user, String token) {
+        return actionExecutor.cancel(user, token);
     }
 
     public List<ConversationSummary> listConversations(CurrentUser user) {
@@ -197,7 +227,7 @@ public class AssistantService {
                 geminiClient.isConfigured() ? geminiClient.providerName() : "local-analytics",
                 geminiClient.getModel(),
                 geminiClient.isConfigured(),
-                "Phase 1 (Read-Only Analyst & Guide)",
+                "Phase 2 (Analyst, Guide & Action Agent)",
                 user.role()
         );
     }
@@ -215,17 +245,34 @@ public class AssistantService {
         return conversationRepo.save(conv);
     }
 
+    private void saveAudit(CurrentUser user, Long convId, String intent, String topics, String tools,
+                           String provider, long start, boolean ok, String err) {
+        AssistantAuditLog audit = new AssistantAuditLog();
+        audit.setUsername(user.username());
+        audit.setRole(user.role());
+        audit.setStoreId(user.storeId());
+        audit.setConversationId(convId);
+        audit.setIntent(intent);
+        audit.setTopics(truncate(topics, 250));
+        audit.setToolsUsed(truncate(tools, 490));
+        audit.setProvider(provider);
+        audit.setLatencyMs((int) (System.currentTimeMillis() - start));
+        audit.setSuccess(ok);
+        audit.setErrorMessage(truncate(err, 490));
+        auditRepo.save(audit);
+    }
+
     private String buildSystemPrompt(CurrentUser user, String routeContext) {
         return """
-                You are the GMart AI Business Assistant — an accurate, helpful business analyst and application guide.
+                You are the GMart AI Business Assistant — an accurate, helpful business analyst, guide, and action agent.
                 Current user role: %s. Store scope: %s. Current page route: %s.
 
                 Strict rules:
                 1. Use ONLY the live data and guide entries provided in the prompt. NEVER invent numbers, orders, stores, or features.
                 2. Clearly separate Facts (from the data), Comparisons (vs previous period), and Recommendations (suggestions backed by the data).
                 3. Respect role boundaries strictly — never speculate about data outside the user's scope or private customer details.
-                4. You are currently in Phase 1 (read-only analyst & guide). Do NOT claim you executed a database/order/payment write action.
-                5. Be concise, crisp, and format currency in Indian Rupees (₹).
+                4. Never claim you executed a write action unless the Action Agent confirmation card confirmed success.
+                5. Format currency in Indian Rupees (₹).
                 """.formatted(user.role(), user.storeId() == null ? "none/all per role" : user.storeId(),
                 routeContext == null || routeContext.isBlank() ? "unknown" : routeContext);
     }
@@ -237,9 +284,7 @@ public class AssistantService {
         StringBuilder sb = new StringBuilder();
         sb.append("User question: ").append(analysis.rawQuery()).append("\n");
         sb.append("Detected mode: ").append(analysis.mode()).append(" | Period: ").append(analysis.period().label()).append("\n");
-        if (actionNote != null) {
-            sb.append("Phase 1 policy note: ").append(actionNote).append("\n");
-        }
+        if (actionNote != null) sb.append("Action hint: ").append(actionNote).append("\n");
         if (snapshot != null) {
             try {
                 sb.append("\nGrounded live GMart data (JSON):\n")
@@ -257,11 +302,12 @@ public class AssistantService {
         return sb.toString();
     }
 
-    private String serializeMeta(List<DataTable> tables, List<String> warnings) {
+    private String serializeMeta(List<DataTable> tables, List<String> warnings, PendingActionDto pendingAction) {
         try {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("tables", tables);
             m.put("warnings", warnings);
+            if (pendingAction != null) m.put("pendingAction", pendingAction);
             return objectMapper.writeValueAsString(m);
         } catch (Exception e) {
             return null;
@@ -271,19 +317,17 @@ public class AssistantService {
     private MessageDto toDto(AssistantMessage m) {
         List<DataTable> tables = List.of();
         List<String> warnings = List.of();
+        PendingActionDto pa = null;
         if (m.getMetadataJson() != null && !m.getMetadataJson().isBlank()) {
             try {
                 Map<String, Object> meta = objectMapper.readValue(m.getMetadataJson(), new TypeReference<>() {});
-                if (meta.get("tables") != null) {
-                    tables = objectMapper.convertValue(meta.get("tables"), new TypeReference<>() {});
-                }
-                if (meta.get("warnings") != null) {
-                    warnings = objectMapper.convertValue(meta.get("warnings"), new TypeReference<>() {});
-                }
+                if (meta.get("tables") != null) tables = objectMapper.convertValue(meta.get("tables"), new TypeReference<>() {});
+                if (meta.get("warnings") != null) warnings = objectMapper.convertValue(meta.get("warnings"), new TypeReference<>() {});
+                if (meta.get("pendingAction") != null) pa = objectMapper.convertValue(meta.get("pendingAction"), PendingActionDto.class);
             } catch (Exception ignored) {
             }
         }
-        return new MessageDto(m.getId(), m.getSender().name(), m.getContent(), m.getMode(), m.getProvider(), tables, warnings, m.getCreatedAt());
+        return new MessageDto(m.getId(), m.getSender().name(), m.getContent(), m.getMode(), m.getProvider(), tables, warnings, pa, m.getCreatedAt());
     }
 
     private static String truncate(String s, int max) {

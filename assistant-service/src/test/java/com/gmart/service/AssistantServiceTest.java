@@ -1,20 +1,22 @@
 package com.gmart.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.gmart.dto.AssistantDtos.ActionExecutionResponse;
 import com.gmart.dto.AssistantDtos.ChatRequest;
 import com.gmart.dto.AssistantDtos.ChatResponse;
 import com.gmart.entity.AssistantAuditLog;
 import com.gmart.entity.AssistantConversation;
 import com.gmart.entity.AssistantMessage;
+import com.gmart.entity.AssistantPendingAction;
 import com.gmart.llm.GeminiLlmClient;
 import com.gmart.llm.LocalSmartResponder;
 import com.gmart.repository.AssistantAuditLogRepository;
 import com.gmart.repository.AssistantConversationRepository;
 import com.gmart.repository.AssistantMessageRepository;
+import com.gmart.repository.AssistantPendingActionRepository;
 import com.gmart.security.CurrentUser;
 import com.gmart.security.Roles;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mockito;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -39,10 +41,69 @@ class AssistantServiceTest {
         assertTrue(followUp.hasTopic("revenue"));
         assertTrue(followUp.period().explicitComparison());
         assertEquals(LocalDate.of(2026, 11, 1), followUp.period().prevFrom());
+    }
 
-        IntentAnalyzer.Analysis action = IntentAnalyzer.analyze("Suspend store A", null, today);
-        assertTrue(action.actionRequested());
-        assertEquals(IntentAnalyzer.Mode.GUIDE, action.mode());
+    @Test
+    void actionParserExtractsEntitiesAndMissingInfoHints() {
+        var stock = ActionParser.parse("Change stock of Strawberry to 50");
+        assertNotNull(stock);
+        assertEquals(ActionParser.ActionType.UPDATE_STOCK, stock.type());
+        assertEquals("Strawberry", stock.targetName());
+        assertEquals(new BigDecimal("50"), stock.numericValue());
+
+        var price = ActionParser.parse("Update price of Shimla Apple to 160");
+        assertNotNull(price);
+        assertEquals(ActionParser.ActionType.UPDATE_PRICE, price.type());
+        assertEquals("Shimla Apple", price.targetName());
+
+        var closeStore = ActionParser.parse("Mark my store as closed");
+        assertNotNull(closeStore);
+        assertEquals(ActionParser.ActionType.SET_STORE_OPEN, closeStore.type());
+        assertEquals(false, closeStore.boolValue());
+
+        var suspendNoReason = ActionParser.parse("Suspend store #2");
+        assertNotNull(suspendNoReason);
+        assertNotNull(suspendNoReason.missingInfoHint());
+
+        var suspendWithReason = ActionParser.parse("Suspend store #2 because compliance check");
+        assertNotNull(suspendWithReason);
+        assertNull(suspendWithReason.missingInfoHint());
+        assertEquals(2, suspendWithReason.targetId());
+
+        // Guide questions must NOT trigger write action parser
+        assertNull(ActionParser.parse("How do I update product stock?"));
+    }
+
+    @Test
+    void actionExecutorDeniesUnauthorizedRoleAndCancelsPendingAction() {
+        AssistantPendingActionRepository pendingRepo = mock(AssistantPendingActionRepository.class);
+        AssistantAuditLogRepository auditRepo = mock(AssistantAuditLogRepository.class);
+        ActionExecutorService exec = new ActionExecutorService(
+                pendingRepo, auditRepo, new ObjectMapper(),
+                "http://localhost:8082/api", "http://localhost:8083/api", "http://localhost:8085/api");
+
+        CurrentUser customer = new CurrentUser("john_doe", Roles.CUSTOMER, null);
+        var denied = exec.propose(customer, 1L, ActionParser.parse("Suspend store #2 because test"), "Bearer x");
+        assertFalse(denied.allowed());
+        assertNull(denied.pendingAction());
+
+        // Admin creates pending category action
+        when(pendingRepo.save(any(AssistantPendingAction.class))).thenAnswer(inv -> inv.getArgument(0));
+        CurrentUser admin = new CurrentUser("admin", Roles.SUPER_ADMIN, null);
+        var prop = exec.propose(admin, 1L, ActionParser.parse("Create category Organic Honey"), "Bearer x");
+        assertTrue(prop.allowed());
+        assertNotNull(prop.pendingAction());
+        assertEquals("PENDING", prop.pendingAction().status());
+
+        // Cancel pending action
+        AssistantPendingAction stored = new AssistantPendingAction();
+        stored.setActionToken("tok-1");
+        stored.setUsername("admin");
+        stored.setStatus(AssistantPendingAction.Status.PENDING);
+        when(pendingRepo.findByActionTokenAndUsername("tok-1", "admin")).thenReturn(Optional.of(stored));
+        ActionExecutionResponse cancelled = exec.cancel(admin, "tok-1");
+        assertTrue(cancelled.success());
+        assertEquals("CANCELLED", cancelled.status());
     }
 
     @Test
@@ -63,6 +124,7 @@ class AssistantServiceTest {
         AssistantMessageRepository msgRepo = mock(AssistantMessageRepository.class);
         AssistantAuditLogRepository auditRepo = mock(AssistantAuditLogRepository.class);
         BusinessAnalyticsService analytics = mock(BusinessAnalyticsService.class);
+        ActionExecutorService actionExec = mock(ActionExecutorService.class);
         GeminiLlmClient gemini = mock(GeminiLlmClient.class);
 
         when(gemini.isConfigured()).thenReturn(false);
@@ -97,10 +159,10 @@ class AssistantServiceTest {
 
         AssistantService svc = new AssistantService(
                 convRepo, msgRepo, auditRepo, analytics, new GuideKnowledgeBase(),
-                gemini, new LocalSmartResponder(), new ObjectMapper());
+                actionExec, gemini, new LocalSmartResponder(), new ObjectMapper());
 
         ChatResponse res = svc.chat(new CurrentUser("admin", Roles.SUPER_ADMIN, null),
-                new ChatRequest("Compare this month sales vs last month", null, "/admin"));
+                new ChatRequest("Compare this month sales vs last month", null, "/admin"), "Bearer tok");
 
         assertEquals("local-analytics", res.provider());
         assertEquals("ANALYST", res.mode());

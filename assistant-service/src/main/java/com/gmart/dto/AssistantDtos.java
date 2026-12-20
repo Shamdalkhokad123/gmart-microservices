@@ -24,6 +24,20 @@ public final class AssistantDtos {
     ) {
     }
 
+    /** Phase 2: server-side action proposal awaiting explicit user confirmation. */
+    public record PendingActionDto(
+            String actionToken,
+            String actionType,
+            String title,
+            String summary,
+            String targetLabel,
+            String tone,
+            String status,
+            String resultMessage,
+            Date expiresAt
+    ) {
+    }
+
     public record ChatResponse(
             Long conversationId,
             String title,
@@ -34,7 +48,16 @@ public final class AssistantDtos {
             List<DataTable> tables,
             List<String> suggestions,
             List<String> warnings,
-            List<String> toolsUsed
+            List<String> toolsUsed,
+            PendingActionDto pendingAction
+    ) {
+    }
+
+    public record ActionExecutionResponse(
+            String actionToken,
+            String status,
+            boolean success,
+            String message
     ) {
     }
 
@@ -53,6 +76,7 @@ public final class AssistantDtos {
             String provider,
             List<DataTable> tables,
             List<String> warnings,
+            PendingActionDto pendingAction,
             Date createdAt
     ) {
     }

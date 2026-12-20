@@ -23,10 +23,31 @@ public class AssistantController {
     }
 
     @PostMapping("/chat")
-    public ResponseEntity<ApiResponse<ChatResponse>> chat(Authentication authentication,
-                                                          @Valid @RequestBody ChatRequest request) {
-        ChatResponse response = assistantService.chat(CurrentUser.of(authentication), request);
+    public ResponseEntity<ApiResponse<ChatResponse>> chat(
+            Authentication authentication,
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @Valid @RequestBody ChatRequest request) {
+        ChatResponse response = assistantService.chat(CurrentUser.of(authentication), request, authorization);
         return ResponseEntity.ok(ApiResponse.success("Reply", response));
+    }
+
+    /** Phase 2: execute a previously proposed pending action using the caller's own JWT. */
+    @PostMapping("/actions/{token}/confirm")
+    public ResponseEntity<ApiResponse<ActionExecutionResponse>> confirmAction(
+            Authentication authentication,
+            @RequestHeader("Authorization") String authorization,
+            @PathVariable String token) {
+        ActionExecutionResponse res = assistantService.confirmAction(CurrentUser.of(authentication), token, authorization);
+        return ResponseEntity.ok(ApiResponse.success(res.message(), res));
+    }
+
+    /** Phase 2: cancel a previously proposed pending action. */
+    @PostMapping("/actions/{token}/cancel")
+    public ResponseEntity<ApiResponse<ActionExecutionResponse>> cancelAction(
+            Authentication authentication,
+            @PathVariable String token) {
+        ActionExecutionResponse res = assistantService.cancelAction(CurrentUser.of(authentication), token);
+        return ResponseEntity.ok(ApiResponse.success(res.message(), res));
     }
 
     @GetMapping("/suggestions")
