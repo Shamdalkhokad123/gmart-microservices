@@ -2,6 +2,7 @@ package com.gmart.controller;
 
 import com.gmart.web.Errors;
 import com.gmart.dto.ApiResponse;
+import com.gmart.dto.PageResponse;
 import com.gmart.entity.ContactDetail;
 import com.gmart.service.ContactService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,5 +58,14 @@ public class ContactController {
     public ResponseEntity<ApiResponse<List<ContactDetail>>> getAllMessages() {
         List<ContactDetail> list = contactService.getAllInquiries();
         return ResponseEntity.ok(ApiResponse.success("Inquiries retrieved", list));
+    }
+
+    @GetMapping("/all/paged")
+    public ResponseEntity<ApiResponse<PageResponse<ContactDetail>>> getAllMessagesPaged(
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(ApiResponse.success("Inquiries retrieved",
+                contactService.getInquiriesPaged(search, page, size)));
     }
 }

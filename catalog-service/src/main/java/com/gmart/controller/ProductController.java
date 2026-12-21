@@ -1,6 +1,7 @@
 package com.gmart.controller;
 
 import com.gmart.dto.ApiResponse;
+import com.gmart.dto.PageResponse;
 import com.gmart.entity.Product;
 import com.gmart.security.CurrentUser;
 import com.gmart.security.Roles;
@@ -33,6 +34,20 @@ public class ProductController {
         return ResponseEntity.ok(ApiResponse.success("Products retrieved", products));
     }
 
+    /** Customers: paginated catalog list with server-side filters and sorting. */
+    @GetMapping("/paged")
+    public ResponseEntity<ApiResponse<PageResponse<Product>>> listPaged(
+            @RequestParam(required = false) Integer storeId,
+            @RequestParam(required = false) String category,
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "false") boolean inStock,
+            @RequestParam(defaultValue = "id_asc") String sort,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "24") int size) {
+        return ResponseEntity.ok(ApiResponse.success("Products retrieved",
+                productService.visiblePaged(storeId, category, search, inStock, sort, page, size)));
+    }
+
     @GetMapping("/{id:\\d+}")
     public ResponseEntity<ApiResponse<Product>> get(@PathVariable Integer id) {
         return ResponseEntity.ok(ApiResponse.success("Product retrieved", productService.visibleProduct(id)));
@@ -43,6 +58,19 @@ public class ProductController {
     @PreAuthorize(Roles.CAN_MANAGE_STORE)
     public ResponseEntity<ApiResponse<List<Product>>> manage(Authentication auth, @RequestParam(required = false) Integer storeId) {
         return ResponseEntity.ok(ApiResponse.success("Products", productService.manageList(CurrentUser.of(auth), storeId)));
+    }
+
+    @GetMapping("/manage/paged")
+    @PreAuthorize(Roles.CAN_MANAGE_STORE)
+    public ResponseEntity<ApiResponse<PageResponse<Product>>> managePaged(
+            Authentication auth,
+            @RequestParam(required = false) Integer storeId,
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "false") boolean lowStockOnly,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(ApiResponse.success("Products",
+                productService.managePaged(CurrentUser.of(auth), storeId, search, lowStockOnly, page, size)));
     }
 
     @PostMapping

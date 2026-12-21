@@ -7,6 +7,7 @@ import com.gmart.client.CatalogClient.StockLine;
 import com.gmart.client.PaymentClient;
 import com.gmart.dto.BillDetails;
 import com.gmart.dto.CheckoutRequest;
+import com.gmart.dto.PageResponse;
 import com.gmart.entity.CartItem;
 import com.gmart.entity.OrderDetail;
 import com.gmart.entity.OrderStatus;
@@ -15,6 +16,8 @@ import com.gmart.repository.CartItemRepository;
 import com.gmart.repository.OrderDetailRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -304,6 +307,33 @@ public class OrderService {
 
     public List<OrderDetail> getAllOrders() {
         return orderDetailRepository.findAllByOrderByOrderDateDesc();
+    }
+
+    public PageResponse<OrderDetail> getOrdersForUserPaged(String username, int page, int size) {
+        Page<OrderDetail> p = orderDetailRepository.findByUsernameOrderByOrderDateDesc(
+                username, PageRequest.of(PageResponse.clampPage(page), PageResponse.clampSize(size)));
+        return PageResponse.of(p.getContent(), p.getNumber(), p.getSize(), p.getTotalElements());
+    }
+
+    public PageResponse<OrderDetail> searchOrdersPaged(Integer storeId, OrderStatus status, String payment,
+                                                       String search, int page, int size) {
+        String pay = (payment == null || payment.isBlank() || "all".equalsIgnoreCase(payment))
+                ? null : payment.trim().toLowerCase();
+        String q = (search == null || search.isBlank()) ? null : search.trim();
+        Page<OrderDetail> p = orderDetailRepository.searchPaged(
+                storeId, status, pay, q, PageRequest.of(PageResponse.clampPage(page), PageResponse.clampSize(size)));
+        return PageResponse.of(p.getContent(), p.getNumber(), p.getSize(), p.getTotalElements());
+    }
+
+    public PageResponse<OrderDetail> getOrdersForStorePaged(com.gmart.security.CurrentUser me, Integer storeId,
+                                                            OrderStatus status, String payment, String search,
+                                                            int page, int size) {
+        Integer store = me.isSuperAdmin() ? storeId : me.requireStore();
+        if (store == null) {
+            throw new BusinessException("Choose a store");
+        }
+        me.requireManage(store);
+        return searchOrdersPaged(store, status, payment, search, page, size);
     }
 
     // --- helpers ---

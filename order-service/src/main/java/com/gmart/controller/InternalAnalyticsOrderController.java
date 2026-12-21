@@ -54,61 +54,67 @@ public class InternalAnalyticsOrderController {
         this.orderComplaintRepository = orderComplaintRepository;
     }
 
-    /** Zero-PII ratings & complaints summary for assistant-service. */
+    /** Zero-PII ratings & complaints summary for assistant-service (SQL GROUP BY aggregations). */
     @GetMapping("/feedback")
     public ResponseEntity<ApiResponse<Map<String, Object>>> feedbackAnalytics(
             @RequestParam(required = false) Integer storeId) {
-        List<OrderRating> ors = orderRatingRepository == null ? List.of()
-                : (storeId != null ? orderRatingRepository.findByStoreIdOrderByCreatedAtDesc(storeId)
-                : orderRatingRepository.findAll());
-        List<ProductRating> prs = productRatingRepository == null ? List.of()
-                : (storeId != null ? productRatingRepository.findTop100ByStoreIdOrderByCreatedAtDesc(storeId)
-                : productRatingRepository.findAll());
-        List<OrderComplaint> cs = orderComplaintRepository == null ? List.of()
-                : (storeId != null ? orderComplaintRepository.findByStoreIdOrderByCreatedAtDesc(storeId)
-                : orderComplaintRepository.findAll());
+        double avgStore = 0.0;
+        double avgDel = 0.0;
+        long totalOrderRatings = 0L;
+        if (orderRatingRepository != null) {
+            List<Object[]> avgs = orderRatingRepository.overallAverages(storeId);
+            if (!avgs.isEmpty()) {
+                Object[] row = avgs.get(0);
+                avgStore = row[0] == null ? 0.0 : ((Number) row[0]).doubleValue();
+                avgDel = row[1] == null ? 0.0 : ((Number) row[1]).doubleValue();
+                totalOrderRatings = ((Number) row[2]).longValue();
+            }
+        }
+        long totalProductRatings = productRatingRepository == null ? 0L : productRatingRepository.countScoped(storeId);
 
-        double avgStore = ors.stream().mapToInt(OrderRating::getStoreRating).average().orElse(0.0);
-        double avgDel = ors.stream().filter(r -> r.getDeliveryRating() != null)
-                .mapToInt(OrderRating::getDeliveryRating).average().orElse(0.0);
+        long openC = 0L, inProgC = 0L, resC = 0L;
+        Map<String, Long> byCat = new TreeMap<>();
+        if (orderComplaintRepository != null) {
+            for (Object[] row : orderComplaintRepository.countByStatus(storeId)) {
+                OrderComplaint.Status st = (OrderComplaint.Status) row[0];
+                long cnt = ((Number) row[1]).longValue();
+                if (st == OrderComplaint.Status.OPEN) openC = cnt;
+                else if (st == OrderComplaint.Status.IN_PROGRESS) inProgC = cnt;
+                else if (st == OrderComplaint.Status.RESOLVED) resC = cnt;
+            }
+            for (Object[] row : orderComplaintRepository.countByCategory(storeId)) {
+                OrderComplaint.Category cat = (OrderComplaint.Category) row[0];
+                byCat.put(cat.name(), ((Number) row[1]).longValue());
+            }
+        }
 
-        long openC = cs.stream().filter(c -> c.getStatus() == OrderComplaint.Status.OPEN).count();
-        long inProgC = cs.stream().filter(c -> c.getStatus() == OrderComplaint.Status.IN_PROGRESS).count();
-        long resC = cs.stream().filter(c -> c.getStatus() == OrderComplaint.Status.RESOLVED).count();
+        List<Map<String, Object>> storeRatings = orderRatingRepository == null ? List.of()
+                : orderRatingRepository.summarizeByStore(storeId).stream().map(row -> {
+                    Integer sid = (Integer) row[0];
+                    String name = row[1] != null ? String.valueOf(row[1]) : ("Store #" + sid);
+                    double avg = row[2] == null ? 0.0 : ((Number) row[2]).doubleValue();
+                    long cnt = ((Number) row[3]).longValue();
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("storeId", sid);
+                    m.put("storeName", name);
+                    m.put("avgRating", round1(avg));
+                    m.put("count", cnt);
+                    return m;
+                }).sorted(Comparator.comparingDouble(m -> (Double) m.get("avgRating"))).toList();
 
-        Map<String, Long> byCat = cs.stream()
-                .collect(Collectors.groupingBy(c -> c.getCategory().name(), TreeMap::new, Collectors.counting()));
-
-        Map<Integer, List<OrderRating>> byStore = ors.stream()
-                .filter(r -> r.getStoreId() != null)
-                .collect(Collectors.groupingBy(OrderRating::getStoreId));
-        List<Map<String, Object>> storeRatings = byStore.entrySet().stream().map(e -> {
-            List<OrderRating> list = e.getValue();
-            double avg = list.stream().mapToInt(OrderRating::getStoreRating).average().orElse(0);
-            String name = list.stream().map(OrderRating::getStoreName).filter(Objects::nonNull).findFirst()
-                    .orElse("Store #" + e.getKey());
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("storeId", e.getKey());
-            m.put("storeName", name);
-            m.put("avgRating", round1(avg));
-            m.put("count", list.size());
-            return m;
-        }).sorted(Comparator.comparingDouble(m -> (Double) m.get("avgRating"))).toList();
-
-        Map<Integer, List<ProductRating>> byProd = prs.stream()
-                .collect(Collectors.groupingBy(ProductRating::getProductId));
-        List<Map<String, Object>> prodSummaries = byProd.entrySet().stream().map(e -> {
-            List<ProductRating> list = e.getValue();
-            double avg = list.stream().mapToInt(ProductRating::getRating).average().orElse(0);
-            String name = list.stream().map(ProductRating::getProductName).filter(Objects::nonNull).findFirst()
-                    .orElse("Product #" + e.getKey());
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("productId", e.getKey());
-            m.put("productName", name);
-            m.put("avgRating", round1(avg));
-            m.put("count", list.size());
-            return m;
-        }).toList();
+        List<Map<String, Object>> prodSummaries = productRatingRepository == null ? List.of()
+                : productRatingRepository.summarizeByProduct(storeId).stream().map(row -> {
+                    Integer pid = (Integer) row[0];
+                    String name = row[1] != null ? String.valueOf(row[1]) : ("Product #" + pid);
+                    double avg = row[2] == null ? 0.0 : ((Number) row[2]).doubleValue();
+                    long cnt = ((Number) row[3]).longValue();
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("productId", pid);
+                    m.put("productName", name);
+                    m.put("avgRating", round1(avg));
+                    m.put("count", cnt);
+                    return m;
+                }).toList();
 
         List<Map<String, Object>> lowestProducts = prodSummaries.stream()
                 .sorted(Comparator.comparingDouble(m -> (Double) m.get("avgRating")))
@@ -120,12 +126,12 @@ public class InternalAnalyticsOrderController {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("avgStoreRating", round1(avgStore));
         out.put("avgDeliveryRating", round1(avgDel));
-        out.put("totalOrderRatings", ors.size());
-        out.put("totalProductRatings", prs.size());
+        out.put("totalOrderRatings", totalOrderRatings);
+        out.put("totalProductRatings", totalProductRatings);
         out.put("openComplaints", openC);
         out.put("inProgressComplaints", inProgC);
         out.put("resolvedComplaints", resC);
-        out.put("totalComplaints", cs.size());
+        out.put("totalComplaints", openC + inProgC + resC);
         out.put("complaintsByCategory", byCat);
         out.put("storeRatings", storeRatings);
         out.put("lowestRatedProducts", lowestProducts);
@@ -155,10 +161,9 @@ public class InternalAnalyticsOrderController {
             @RequestParam(defaultValue = "true") boolean includeCustomers,
             @RequestParam(defaultValue = "true") boolean includeFinancials) {
 
-        List<OrderDetail> scoped = loadScoped(storeId, username, riderUsername);
-        List<OrderDetail> current = filterByDate(scoped, from, to);
+        List<OrderDetail> current = loadScoped(storeId, username, riderUsername, from, to);
         List<OrderDetail> previous = (prevFrom != null || prevTo != null)
-                ? filterByDate(scoped, prevFrom, prevTo)
+                ? loadScoped(storeId, username, riderUsername, prevFrom, prevTo)
                 : List.of();
 
         long totalOrders = current.size();
@@ -279,27 +284,13 @@ public class InternalAnalyticsOrderController {
         return ResponseEntity.ok(ApiResponse.success("Order analytics", result));
     }
 
-    private List<OrderDetail> loadScoped(Integer storeId, String username, String riderUsername) {
-        if (riderUsername != null && !riderUsername.isBlank()) {
-            return orderRepository.findByRiderUsernameOrderByOrderDateDesc(riderUsername);
-        }
-        if (username != null && !username.isBlank()) {
-            return orderRepository.findByUsernameOrderByOrderDateDesc(username);
-        }
-        if (storeId != null) {
-            return orderRepository.findByStoreIdOrderByOrderDateDesc(storeId);
-        }
-        return orderRepository.findAllByOrderByOrderDateDesc();
-    }
-
-    private static List<OrderDetail> filterByDate(List<OrderDetail> orders, LocalDate from, LocalDate to) {
-        if (from == null && to == null) return orders;
-        return orders.stream().filter(o -> {
-            if (o.getOrderDate() == null) return false;
-            LocalDate d = o.getOrderDate().toInstant().atZone(ZONE).toLocalDate();
-            if (from != null && d.isBefore(from)) return false;
-            return to == null || !d.isAfter(to);
-        }).toList();
+    private List<OrderDetail> loadScoped(Integer storeId, String username, String riderUsername,
+                                         LocalDate from, LocalDate to) {
+        String u = (username == null || username.isBlank()) ? null : username.trim();
+        String r = (riderUsername == null || riderUsername.isBlank()) ? null : riderUsername.trim();
+        Date fromDate = from == null ? null : Date.from(from.atStartOfDay(ZONE).toInstant());
+        Date toDate = to == null ? null : Date.from(to.plusDays(1).atStartOfDay(ZONE).toInstant());
+        return orderRepository.findScopedBetween(storeId, u, r, fromDate, toDate);
     }
 
     private Map<String, Object> computeProductStats(List<OrderDetail> activeOrders, boolean includeFinancials) {

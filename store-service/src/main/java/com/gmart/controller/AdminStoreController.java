@@ -1,6 +1,7 @@
 package com.gmart.controller;
 
 import com.gmart.dto.ApiResponse;
+import com.gmart.dto.PageResponse;
 import com.gmart.entity.Store;
 import com.gmart.service.StoreService;
 import com.gmart.service.StoreService.AdminSettings;
@@ -29,6 +30,15 @@ public class AdminStoreController {
     @GetMapping
     public ResponseEntity<ApiResponse<List<Store>>> list(@RequestParam(required = false) Store.Status status) {
         return ResponseEntity.ok(ApiResponse.success("Stores", service.all(status)));
+    }
+
+    @GetMapping("/paged")
+    public ResponseEntity<ApiResponse<PageResponse<Store>>> listPaged(
+            @RequestParam(required = false) Store.Status status,
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(ApiResponse.success("Stores", service.allPaged(status, search, page, size)));
     }
 
     @PostMapping("/{id}/approve")

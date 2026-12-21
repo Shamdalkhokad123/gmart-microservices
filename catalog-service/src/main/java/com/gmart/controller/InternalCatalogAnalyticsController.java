@@ -4,6 +4,7 @@ import com.gmart.dto.ApiResponse;
 import com.gmart.entity.Product;
 import com.gmart.repository.CategoryRepository;
 import com.gmart.repository.ProductRepository;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -11,14 +12,14 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.*;
-import java.util.stream.Collectors;
 
-/** Service-to-service read-only catalog analytics API (X-Internal-Token) used by assistant-service. */
+/** Service-to-service read-only catalog analytics API (X-Internal-Token) using SQL aggregations. */
 @RestController
 @RequestMapping("/internal/analytics")
 public class InternalCatalogAnalyticsController {
 
     private static final int LOW_STOCK_THRESHOLD = 5;
+    private static final PageRequest TOP_15 = PageRequest.of(0, 15);
 
     private final ProductRepository productRepository;
     private final CategoryRepository categoryRepository;
@@ -31,39 +32,28 @@ public class InternalCatalogAnalyticsController {
     @GetMapping("/catalog")
     public ResponseEntity<ApiResponse<Map<String, Object>>> catalogAnalytics(
             @RequestParam(required = false) Integer storeId) {
-        List<Product> products = storeId != null
-                ? productRepository.findByStoreIdOrderByProductIdAsc(storeId)
-                : productRepository.findAll();
+        long totalProducts = productRepository.countScoped(storeId);
+        long outOfStockCount = productRepository.countOutOfStock(storeId);
+        long lowStockCount = productRepository.countLowStock(storeId, LOW_STOCK_THRESHOLD);
 
-        List<Product> outOfStock = products.stream()
-                .filter(p -> p.getStock() == null || p.getStock() <= 0)
-                .toList();
-        List<Product> lowStock = products.stream()
-                .filter(p -> p.getStock() != null && p.getStock() > 0 && p.getStock() <= LOW_STOCK_THRESHOLD)
-                .sorted(Comparator.comparingInt(Product::getStock))
-                .toList();
+        List<Product> lowStock = productRepository.findLowStockTop(storeId, LOW_STOCK_THRESHOLD, TOP_15);
+        List<Product> outOfStock = productRepository.findOutOfStockTop(storeId, TOP_15);
 
-        Map<String, Long> byCategory = products.stream()
-                .collect(Collectors.groupingBy(
-                        p -> p.getProductCategory() == null ? "Uncategorised" : p.getProductCategory(),
-                        TreeMap::new, Collectors.counting()));
-
-        List<Map<String, Object>> categoryCounts = byCategory.entrySet().stream()
-                .sorted(Map.Entry.<String, Long>comparingByValue().reversed())
-                .map(e -> {
+        List<Map<String, Object>> categoryCounts = productRepository.countByCategory(storeId).stream()
+                .map(row -> {
                     Map<String, Object> m = new LinkedHashMap<>();
-                    m.put("category", e.getKey());
-                    m.put("productCount", e.getValue());
+                    m.put("category", String.valueOf(row[0]));
+                    m.put("productCount", ((Number) row[1]).longValue());
                     return m;
                 }).toList();
 
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("totalProducts", products.size());
+        result.put("totalProducts", totalProducts);
         result.put("categoryCount", categoryRepository.count());
-        result.put("outOfStockCount", outOfStock.size());
-        result.put("lowStockCount", lowStock.size());
-        result.put("lowStockProducts", lowStock.stream().limit(15).map(InternalCatalogAnalyticsController::summary).toList());
-        result.put("outOfStockProducts", outOfStock.stream().limit(15).map(InternalCatalogAnalyticsController::summary).toList());
+        result.put("outOfStockCount", outOfStockCount);
+        result.put("lowStockCount", lowStockCount);
+        result.put("lowStockProducts", lowStock.stream().map(InternalCatalogAnalyticsController::summary).toList());
+        result.put("outOfStockProducts", outOfStock.stream().map(InternalCatalogAnalyticsController::summary).toList());
         result.put("categoryCounts", categoryCounts);
 
         return ResponseEntity.ok(ApiResponse.success("Catalog analytics", result));

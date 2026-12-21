@@ -1,6 +1,7 @@
 package com.gmart.controller;
 
 import com.gmart.dto.ApiResponse;
+import com.gmart.dto.PageResponse;
 import com.gmart.entity.OrderComplaint;
 import com.gmart.security.CurrentUser;
 import com.gmart.security.Roles;
@@ -60,6 +61,18 @@ public class ComplaintController {
             @RequestParam(required = false) OrderComplaint.Status status) {
         return ResponseEntity.ok(ApiResponse.success("Complaints",
                 complaints.manage(CurrentUser.of(auth), status)));
+    }
+
+    @GetMapping("/manage/paged")
+    @PreAuthorize(Roles.CAN_MANAGE_STORE)
+    public ResponseEntity<ApiResponse<PageResponse<OrderComplaint>>> managePaged(
+            Authentication auth,
+            @RequestParam(required = false) OrderComplaint.Status status,
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "15") int size) {
+        return ResponseEntity.ok(ApiResponse.success("Complaints",
+                complaints.managePaged(CurrentUser.of(auth), status, search, page, size)));
     }
 
     @PutMapping("/{id}/status")

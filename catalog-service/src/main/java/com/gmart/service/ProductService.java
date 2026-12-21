@@ -1,6 +1,7 @@
 package com.gmart.service;
 
 import com.gmart.config.CacheConfig;
+import com.gmart.dto.PageResponse;
 import com.gmart.entity.CatalogStore;
 import com.gmart.entity.Product;
 import com.gmart.repository.CatalogStoreRepository;
@@ -9,6 +10,10 @@ import com.gmart.security.CurrentUser;
 import com.gmart.web.BusinessException;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,6 +50,35 @@ public class ProductService {
         return withStoreNames(products.findVisible(storeId, null, blankToNull(query)));
     }
 
+    public PageResponse<Product> visiblePaged(Integer storeId, String category, String query,
+                                              boolean inStock, String sortKey, int page, int size) {
+        int safePage = PageResponse.clampPage(page);
+        int safeSize = PageResponse.clampSize(size);
+        Sort sort = switch (sortKey == null ? "" : sortKey.trim().toLowerCase()) {
+            case "price_asc" -> Sort.by(Sort.Order.asc("price"), Sort.Order.asc("productId"));
+            case "price_desc" -> Sort.by(Sort.Order.desc("price"), Sort.Order.asc("productId"));
+            case "name_asc" -> Sort.by(Sort.Order.asc("productName"), Sort.Order.asc("productId"));
+            default -> Sort.by(Sort.Order.asc("productId"));
+        };
+        Page<Product> result = products.findVisiblePaged(
+                storeId, blankToNull(category), inStock, blankToNull(query), PageRequest.of(safePage, safeSize, sort));
+        return PageResponse.of(withStoreNames(result.getContent()), result.getNumber(), result.getSize(), result.getTotalElements());
+    }
+
+    public PageResponse<Product> managePaged(CurrentUser me, Integer storeId, String query,
+                                             boolean lowStockOnly, int page, int size) {
+        Integer store = me.isSuperAdmin() ? storeId : me.requireStore();
+        if (store == null) {
+            throw new BusinessException("Choose a store");
+        }
+        me.requireManage(store);
+        int safePage = PageResponse.clampPage(page);
+        int safeSize = PageResponse.clampSize(size);
+        Page<Product> result = products.findManagePaged(
+                store, lowStockOnly, blankToNull(query), PageRequest.of(safePage, safeSize, Sort.by(Sort.Order.asc("productId"))));
+        return PageResponse.of(withStoreNames(result.getContent()), result.getNumber(), result.getSize(), result.getTotalElements());
+    }
+
     @Cacheable(CacheConfig.PRODUCT_BY_ID)
     public Product visibleProduct(Integer id) {
         Product p = products.findVisibleById(id).orElseThrow(() -> new BusinessException("Product not found", 404));
@@ -79,7 +113,10 @@ public class ProductService {
     }
 
     @Transactional
-    @CacheEvict(cacheNames = {CacheConfig.PRODUCTS, CacheConfig.PRODUCT_BY_ID, CacheConfig.PRODUCTS_BY_CATEGORY}, allEntries = true)
+    @Caching(evict = {
+            @CacheEvict(cacheNames = CacheConfig.PRODUCT_BY_ID, key = "#id"),
+            @CacheEvict(cacheNames = {CacheConfig.PRODUCTS, CacheConfig.PRODUCTS_BY_CATEGORY}, allEntries = true)
+    })
     public Product update(CurrentUser me, Integer id, Product updated) {
         Product existing = products.findById(id).orElseThrow(() -> new BusinessException("Product not found", 404));
         me.requireManage(existing.getStoreId());
@@ -101,7 +138,10 @@ public class ProductService {
     }
 
     @Transactional
-    @CacheEvict(cacheNames = {CacheConfig.PRODUCTS, CacheConfig.PRODUCT_BY_ID, CacheConfig.PRODUCTS_BY_CATEGORY}, allEntries = true)
+    @Caching(evict = {
+            @CacheEvict(cacheNames = CacheConfig.PRODUCT_BY_ID, key = "#id"),
+            @CacheEvict(cacheNames = {CacheConfig.PRODUCTS, CacheConfig.PRODUCTS_BY_CATEGORY}, allEntries = true)
+    })
     public void delete(CurrentUser me, Integer id) {
         Product existing = products.findById(id).orElseThrow(() -> new BusinessException("Product not found", 404));
         me.requireManage(existing.getStoreId());
@@ -122,7 +162,13 @@ public class ProductService {
     // ---------------- helpers ----------------
 
     public List<Product> withStoreNames(List<Product> list) {
-        Map<Integer, String> names = stores.findAll().stream()
+        if (list == null || list.isEmpty()) return list;
+        java.util.Set<Integer> storeIds = list.stream()
+                .map(Product::getStoreId)
+                .filter(java.util.Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (storeIds.isEmpty()) return list;
+        Map<Integer, String> names = stores.findAllById(storeIds).stream()
                 .collect(Collectors.toMap(CatalogStore::getId, CatalogStore::getName, (a, b) -> a));
         list.forEach(p -> p.setStoreName(names.get(p.getStoreId())));
         return list;

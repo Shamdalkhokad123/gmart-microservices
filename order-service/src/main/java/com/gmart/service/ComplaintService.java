@@ -1,11 +1,14 @@
 package com.gmart.service;
 
+import com.gmart.dto.PageResponse;
 import com.gmart.entity.OrderComplaint;
 import com.gmart.entity.OrderDetail;
 import com.gmart.repository.OrderComplaintRepository;
 import com.gmart.repository.OrderDetailRepository;
 import com.gmart.security.CurrentUser;
 import com.gmart.web.BusinessException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -96,6 +99,15 @@ public class ComplaintService {
         return status == null
                 ? complaints.findByStoreIdOrderByCreatedAtDesc(storeId)
                 : complaints.findByStoreIdAndStatusOrderByCreatedAtDesc(storeId, status);
+    }
+
+    public PageResponse<OrderComplaint> managePaged(CurrentUser user, OrderComplaint.Status status,
+                                                    String search, int page, int size) {
+        Integer storeId = user.isSuperAdmin() ? null : user.requireStore();
+        String q = (search == null || search.isBlank()) ? null : search.trim();
+        Page<OrderComplaint> p = complaints.searchPaged(
+                storeId, status, q, PageRequest.of(PageResponse.clampPage(page), PageResponse.clampSize(size)));
+        return PageResponse.of(p.getContent(), p.getNumber(), p.getSize(), p.getTotalElements());
     }
 
     @Transactional

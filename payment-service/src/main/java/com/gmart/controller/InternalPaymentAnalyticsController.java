@@ -14,11 +14,13 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Date;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Service-to-service read-only payment analytics API (X-Internal-Token) used by assistant-service. */
+/** Service-to-service read-only payment analytics API (X-Internal-Token) using SQL GROUP BY aggregation. */
 @RestController
 @RequestMapping("/internal/analytics")
 public class InternalPaymentAnalyticsController {
@@ -38,28 +40,32 @@ public class InternalPaymentAnalyticsController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
 
-        List<PaymentTransaction> all = paymentRepository.findAll().stream()
-                .filter(p -> storeId == null || storeId.equals(p.getStoreId()))
-                .filter(p -> {
-                    if (from == null && to == null) return true;
-                    if (p.getCreatedAt() == null) return false;
-                    LocalDate d = p.getCreatedAt().toInstant().atZone(ZONE).toLocalDate();
-                    if (from != null && d.isBefore(from)) return false;
-                    return to == null || !d.isAfter(to);
-                })
-                .toList();
+        Date fromDate = from == null ? null : Date.from(from.atStartOfDay(ZONE).toInstant());
+        Date toDate = to == null ? null : Date.from(to.plusDays(1).atStartOfDay(ZONE).toInstant());
 
-        long paid = count(all, PaymentTransaction.Status.PAID);
-        long created = count(all, PaymentTransaction.Status.CREATED);
-        long refunded = count(all, PaymentTransaction.Status.REFUNDED);
-        long refundPending = count(all, PaymentTransaction.Status.REFUND_PENDING);
-        long expired = count(all, PaymentTransaction.Status.EXPIRED);
+        Map<PaymentTransaction.Status, Long> counts = new EnumMap<>(PaymentTransaction.Status.class);
+        Map<PaymentTransaction.Status, Long> paise = new EnumMap<>(PaymentTransaction.Status.class);
+        List<Object[]> rows = paymentRepository.aggregateByStatus(storeId, fromDate, toDate);
+        long total = 0;
+        for (Object[] row : rows) {
+            PaymentTransaction.Status st = (PaymentTransaction.Status) row[0];
+            long c = ((Number) row[1]).longValue();
+            long p = ((Number) row[2]).longValue();
+            counts.put(st, c);
+            paise.put(st, p);
+            total += c;
+        }
 
-        BigDecimal paidRupees = sumRupees(all, PaymentTransaction.Status.PAID);
-        BigDecimal refundedRupees = sumRupees(all, PaymentTransaction.Status.REFUNDED);
-        BigDecimal refundPendingRupees = sumRupees(all, PaymentTransaction.Status.REFUND_PENDING);
+        long paid = counts.getOrDefault(PaymentTransaction.Status.PAID, 0L);
+        long created = counts.getOrDefault(PaymentTransaction.Status.CREATED, 0L);
+        long refunded = counts.getOrDefault(PaymentTransaction.Status.REFUNDED, 0L);
+        long refundPending = counts.getOrDefault(PaymentTransaction.Status.REFUND_PENDING, 0L);
+        long expired = counts.getOrDefault(PaymentTransaction.Status.EXPIRED, 0L);
 
-        long total = all.size();
+        BigDecimal paidRupees = toRupees(paise.getOrDefault(PaymentTransaction.Status.PAID, 0L));
+        BigDecimal refundedRupees = toRupees(paise.getOrDefault(PaymentTransaction.Status.REFUNDED, 0L));
+        BigDecimal refundPendingRupees = toRupees(paise.getOrDefault(PaymentTransaction.Status.REFUND_PENDING, 0L));
+
         long nonCompleted = expired + refundPending;
         BigDecimal failureRate = total == 0 ? BigDecimal.ZERO.setScale(1, RoundingMode.HALF_UP)
                 : BigDecimal.valueOf(nonCompleted).multiply(HUNDRED).divide(BigDecimal.valueOf(total), 1, RoundingMode.HALF_UP);
@@ -78,15 +84,7 @@ public class InternalPaymentAnalyticsController {
         return ResponseEntity.ok(ApiResponse.success("Payment analytics", result));
     }
 
-    private static long count(List<PaymentTransaction> list, PaymentTransaction.Status s) {
-        return list.stream().filter(p -> p.getStatus() == s).count();
-    }
-
-    private static BigDecimal sumRupees(List<PaymentTransaction> list, PaymentTransaction.Status s) {
-        long paise = list.stream()
-                .filter(p -> p.getStatus() == s && p.getAmountPaise() != null)
-                .mapToLong(PaymentTransaction::getAmountPaise)
-                .sum();
+    private static BigDecimal toRupees(long paise) {
         return BigDecimal.valueOf(paise).divide(HUNDRED, 2, RoundingMode.HALF_UP);
     }
 }

@@ -1,6 +1,7 @@
 package com.gmart.service;
 
 import com.gmart.client.PlatformClients;
+import com.gmart.dto.PageResponse;
 import com.gmart.entity.Store;
 import com.gmart.entity.Store.Status;
 import com.gmart.repository.StoreRepository;
@@ -9,6 +10,8 @@ import com.gmart.security.Roles;
 import com.gmart.web.BusinessException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -118,6 +121,13 @@ public class StoreService {
 
     public List<Store> all(Status status) {
         return status == null ? stores.findAllByOrderByCreatedAtDesc() : stores.findByStatusOrderByCreatedAtDesc(status);
+    }
+
+    public PageResponse<Store> allPaged(Status status, String search, int page, int size) {
+        String q = (search == null || search.isBlank()) ? null : search.trim();
+        Page<Store> p = stores.searchPaged(
+                status, q, PageRequest.of(PageResponse.clampPage(page), PageResponse.clampSize(size)));
+        return PageResponse.of(p.getContent(), p.getNumber(), p.getSize(), p.getTotalElements());
     }
 
     @Transactional

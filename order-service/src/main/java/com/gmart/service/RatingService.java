@@ -124,13 +124,13 @@ public class RatingService {
     }
 
     public Map<Integer, Summary> productSummaries() {
-        Map<Integer, List<ProductRating>> grouped = productRatings.findAll().stream()
-                .collect(Collectors.groupingBy(ProductRating::getProductId));
         Map<Integer, Summary> out = new LinkedHashMap<>();
-        grouped.forEach((pid, list) -> {
-            double avg = list.stream().mapToInt(ProductRating::getRating).average().orElse(0);
-            out.put(pid, new Summary(round1(avg), list.size()));
-        });
+        for (Object[] row : productRatings.summarizeByProduct(null)) {
+            Integer pid = (Integer) row[0];
+            double avg = row[2] == null ? 0.0 : ((Number) row[2]).doubleValue();
+            long count = ((Number) row[3]).longValue();
+            out.put(pid, new Summary(round1(avg), count));
+        }
         return out;
     }
 
@@ -144,14 +144,13 @@ public class RatingService {
     }
 
     public Map<Integer, Summary> storeSummaries() {
-        Map<Integer, List<OrderRating>> grouped = orderRatings.findAll().stream()
-                .filter(or -> or.getStoreId() != null)
-                .collect(Collectors.groupingBy(OrderRating::getStoreId));
         Map<Integer, Summary> out = new LinkedHashMap<>();
-        grouped.forEach((sid, list) -> {
-            double avg = list.stream().mapToInt(OrderRating::getStoreRating).average().orElse(0);
-            out.put(sid, new Summary(round1(avg), list.size()));
-        });
+        for (Object[] row : orderRatings.summarizeByStore(null)) {
+            Integer sid = (Integer) row[0];
+            double avg = row[2] == null ? 0.0 : ((Number) row[2]).doubleValue();
+            long count = ((Number) row[3]).longValue();
+            out.put(sid, new Summary(round1(avg), count));
+        }
         return out;
     }
 
@@ -171,17 +170,14 @@ public class RatingService {
         if (!user.isSuperAdmin() && !user.isOwner() && !user.isStaff()) {
             throw new BusinessException("Not allowed", 403);
         }
-        List<OrderRating> source = user.isSuperAdmin()
-                ? orderRatings.findAll()
-                : orderRatings.findByStoreIdOrderByCreatedAtDesc(user.requireStore());
-        Map<String, List<OrderRating>> grouped = source.stream()
-                .filter(or -> or.getRiderUsername() != null && !or.getRiderUsername().isBlank() && or.getDeliveryRating() != null)
-                .collect(Collectors.groupingBy(OrderRating::getRiderUsername));
+        Integer storeId = user.isSuperAdmin() ? null : user.requireStore();
         Map<String, Summary> out = new LinkedHashMap<>();
-        grouped.forEach((rider, list) -> {
-            double avg = list.stream().mapToInt(OrderRating::getDeliveryRating).average().orElse(0);
-            out.put(rider, new Summary(round1(avg), list.size()));
-        });
+        for (Object[] row : orderRatings.summarizeByRider(storeId)) {
+            String rider = (String) row[0];
+            double avg = row[1] == null ? 0.0 : ((Number) row[1]).doubleValue();
+            long count = ((Number) row[2]).longValue();
+            out.put(rider, new Summary(round1(avg), count));
+        }
         return out;
     }
 

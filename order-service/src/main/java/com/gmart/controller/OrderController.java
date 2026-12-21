@@ -3,7 +3,9 @@ package com.gmart.controller;
 import com.gmart.web.Errors;
 import com.gmart.dto.ApiResponse;
 import com.gmart.dto.CheckoutRequest;
+import com.gmart.dto.PageResponse;
 import com.gmart.entity.OrderDetail;
+import com.gmart.entity.OrderStatus;
 import com.gmart.service.OrderService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -124,6 +126,15 @@ public class OrderController {
         return ResponseEntity.ok(ApiResponse.success("Orders retrieved", orderService.getOrdersForUser(authentication.getName())));
     }
 
+    @GetMapping("/my/paged")
+    public ResponseEntity<ApiResponse<PageResponse<OrderDetail>>> getMyOrdersPaged(
+            Authentication authentication,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        return ResponseEntity.ok(ApiResponse.success("Orders retrieved",
+                orderService.getOrdersForUserPaged(authentication.getName(), page, size)));
+    }
+
     @GetMapping("/{orderId}")
     public ResponseEntity<ApiResponse<OrderDetail>> getOrderById(Authentication authentication, @PathVariable Integer orderId) {
         try {
@@ -154,6 +165,20 @@ public class OrderController {
         return ResponseEntity.ok(ApiResponse.success("All orders retrieved", orderService.getAllOrders()));
     }
 
+    /** Super admin: paginated orders with server-side filters. */
+    @GetMapping("/all/paged")
+    @PreAuthorize("hasAuthority('ROLE_SUPER_ADMIN')")
+    public ResponseEntity<ApiResponse<PageResponse<OrderDetail>>> getAllOrdersPaged(
+            @RequestParam(required = false) Integer storeId,
+            @RequestParam(required = false) OrderStatus status,
+            @RequestParam(required = false) String payment,
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(ApiResponse.success("All orders retrieved",
+                orderService.searchOrdersPaged(storeId, status, payment, search, page, size)));
+    }
+
     /** Owner (own store) or super admin (?storeId=): earnings and commission for a period (default: this month). */
     @GetMapping("/store/earnings")
     @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_STORE_OWNER')")
@@ -172,5 +197,20 @@ public class OrderController {
                                                                        @RequestParam(required = false) Integer storeId) {
         return ResponseEntity.ok(ApiResponse.success("Store orders",
                 orderService.getOrdersForStore(com.gmart.security.CurrentUser.of(authentication), storeId)));
+    }
+
+    @GetMapping("/store/paged")
+    @PreAuthorize(com.gmart.security.Roles.CAN_MANAGE_STORE)
+    public ResponseEntity<ApiResponse<PageResponse<OrderDetail>>> getStoreOrdersPaged(
+            Authentication authentication,
+            @RequestParam(required = false) Integer storeId,
+            @RequestParam(required = false) OrderStatus status,
+            @RequestParam(required = false) String payment,
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(ApiResponse.success("Store orders",
+                orderService.getOrdersForStorePaged(com.gmart.security.CurrentUser.of(authentication),
+                        storeId, status, payment, search, page, size)));
     }
 }
