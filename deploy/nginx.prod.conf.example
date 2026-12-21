@@ -1,8 +1,23 @@
-# Production nginx reverse-proxy template for GMart (HTTPS, single domain).
+# Production nginx reverse-proxy template for GMart (HTTPS, single domain, scaling-ready).
 # Copy to /etc/nginx/sites-available/gmart and replace <your-domain>.
 #
 #   sudo ln -s /etc/nginx/sites-available/gmart /etc/nginx/sites-enabled/gmart
 #   sudo nginx -t && sudo systemctl reload nginx
+
+# Per-IP API burst protection (add more servers to upstreams below for horizontal scaling).
+limit_req_zone $binary_remote_addr zone=gmart_api:10m rate=40r/s;
+
+upstream gmart_api {
+    server 127.0.0.1:8080 max_fails=3 fail_timeout=15s;
+    # server 127.0.0.1:8089 max_fails=3 fail_timeout=15s;  # scale-out replica
+    keepalive 64;
+}
+
+upstream gmart_web {
+    server 127.0.0.1:4000 max_fails=3 fail_timeout=15s;
+    # server 127.0.0.1:4001 max_fails=3 fail_timeout=15s;  # scale-out replica
+    keepalive 64;
+}
 
 server {
     listen 80;
@@ -26,29 +41,61 @@ server {
 
     client_max_body_size 10m;
 
-    # HSTS (enable after verifying HTTPS works everywhere)
+    # Compression for JSON, HTML, CSS, JS, and SVG
+    gzip on;
+    gzip_vary on;
+    gzip_comp_level 5;
+    gzip_min_length 1024;
+    gzip_types text/plain text/css application/json application/javascript text/xml application/xml image/svg+xml;
+
+    # Security headers
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
     add_header X-Content-Type-Options "nosniff" always;
 
-    # Backend API Gateway (published on localhost:8080 only)
+    # Backend API Gateway (keepalive pool + burst limiting)
     # Razorpay webhook URL: https://<your-domain>/api/payments/razorpay/webhook
-    location /api/ {
-        proxy_pass http://127.0.0.1:8080;
+    location /api/payments/razorpay/webhook {
+        proxy_pass http://gmart_api;
         proxy_http_version 1.1;
+        proxy_set_header Connection        "";
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_read_timeout 30s;
+    }
+
+    location /api/ {
+        limit_req zone=gmart_api burst=80 nodelay;
+        proxy_pass http://gmart_api;
+        proxy_http_version 1.1;
+        proxy_set_header Connection        "";
         proxy_set_header Host              $host;
         proxy_set_header X-Real-IP         $remote_addr;
         proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto https;
         # Single-domain proxy: strip browser Origin so Spring CORS won't reject same-origin POST/PUT/DELETE.
         proxy_set_header Origin            "";
-        proxy_read_timeout 60s;
+        proxy_connect_timeout 5s;
+        proxy_send_timeout    30s;
+        proxy_read_timeout    60s;
     }
 
-    # Angular 17 SSR frontend (published on localhost:4000 only)
+    # Long-term immutable cache for hashed Angular static bundles & assets
+    location ~* \.(?:js|css|woff2?|ttf|png|jpe?g|webp|svg|ico)$ {
+        proxy_pass http://gmart_web;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host       $host;
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+    }
+
+    # Angular 17 SSR frontend
     # Note: frontend/server.ts already emits Permissions-Policy: camera=(), microphone=(self), geolocation=(self)
     # for voice search and live delivery maps.
     location / {
-        proxy_pass http://127.0.0.1:4000;
+        proxy_pass http://gmart_web;
         proxy_http_version 1.1;
         proxy_set_header Host              $host;
         proxy_set_header X-Real-IP         $remote_addr;
@@ -56,5 +103,7 @@ server {
         proxy_set_header X-Forwarded-Proto https;
         proxy_set_header Upgrade           $http_upgrade;
         proxy_set_header Connection        "upgrade";
+        proxy_connect_timeout 5s;
+        proxy_read_timeout    30s;
     }
 }

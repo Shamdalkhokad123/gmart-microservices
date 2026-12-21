@@ -16,6 +16,13 @@ x-service: &service
     DB_HOST: mysql
     REDIS_HOST: redis
     KAFKA_SERVERS: kafka:9092
+    SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${HIKARI_MAX_POOL:-30}
+    SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: ${HIKARI_MIN_IDLE:-5}
+    SPRING_DATASOURCE_HIKARI_CONNECTION_TIMEOUT: 15000
+    SERVER_TOMCAT_THREADS_MAX: ${TOMCAT_MAX_THREADS:-200}
+    SERVER_TOMCAT_ACCEPT_COUNT: 200
+    SERVER_COMPRESSION_ENABLED: "true"
+    SERVER_COMPRESSION_MIME_TYPES: application/json,text/plain,text/html,application/javascript,text/css
     USER_SERVICE_URL: http://user-service:8081/api
     CATALOG_SERVICE_URL: http://catalog-service:8082/api
     ORDER_SERVICE_URL: http://order-service:8083/api
@@ -27,6 +34,10 @@ services:
     image: mysql:8.4
     restart: unless-stopped
     networks: [gmart]
+    command:
+      - --max-connections=300
+      - --innodb-buffer-pool-size=512M
+      - --innodb-flush-log-at-trx-commit=2
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD}
       USER_DB_PASSWORD: ${USER_DB_PASSWORD:?}
@@ -47,6 +58,7 @@ services:
     image: redis:7.4
     restart: unless-stopped
     networks: [gmart]
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
     volumes: [redis-data:/data]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
@@ -158,6 +170,9 @@ services:
     restart: unless-stopped
     networks: [gmart]
     environment:
+      REDIS_HOST: redis
+      RATE_LIMIT_RPS: ${RATE_LIMIT_RPS:-60}
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
       USER_SERVICE_URI: http://user-service:8081
       CATALOG_SERVICE_URI: http://catalog-service:8082
       ORDER_SERVICE_URI: http://order-service:8083
@@ -167,6 +182,7 @@ services:
     ports:
       - "127.0.0.1:${GATEWAY_PORT:-8080}:8080"   # nginx on the same host proxies /api/** here
     depends_on:
+      redis: { condition: service_healthy }
       user-service: { condition: service_healthy }
       catalog-service: { condition: service_healthy }
       order-service: { condition: service_healthy }
