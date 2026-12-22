@@ -31,10 +31,13 @@ public class ProductService {
 
     private final ProductRepository products;
     private final CatalogStoreRepository stores;
+    private final ProductTranslationService translator;
 
-    public ProductService(ProductRepository products, CatalogStoreRepository stores) {
+    public ProductService(ProductRepository products, CatalogStoreRepository stores,
+                          ProductTranslationService translator) {
         this.products = products;
         this.stores = stores;
+        this.translator = translator;
     }
 
     // ---------------- customers ----------------
@@ -109,7 +112,11 @@ public class ProductService {
         validate(product);
         product.setProductId(null);
         product.setStoreId(store);
-        return products.save(product);
+        Product saved = products.save(product);
+        if (needsTranslation(saved)) {
+            translator.scheduleAfterCommit(saved.getProductId(), saved.getProductName(), false);
+        }
+        return saved;
     }
 
     @Transactional
@@ -121,6 +128,9 @@ public class ProductService {
         Product existing = products.findById(id).orElseThrow(() -> new BusinessException("Product not found", 404));
         me.requireManage(existing.getStoreId());
         validate(updated);
+        String oldName = existing.getProductName() == null ? "" : existing.getProductName().trim();
+        String newName = updated.getProductName().trim();
+        boolean renamed = !oldName.equalsIgnoreCase(newName);
         existing.setProductName(updated.getProductName());
         existing.setNameHi(blankToNull(updated.getNameHi()));
         existing.setNameMr(blankToNull(updated.getNameMr()));
@@ -134,7 +144,11 @@ public class ProductService {
         if (updated.getImageUrl() != null && !updated.getImageUrl().isBlank()) {
             existing.setImageUrl(updated.getImageUrl());
         }
-        return products.save(existing);
+        Product saved = products.save(existing);
+        if (renamed || needsTranslation(saved)) {
+            translator.scheduleAfterCommit(saved.getProductId(), saved.getProductName(), renamed);
+        }
+        return saved;
     }
 
     @Transactional
@@ -194,5 +208,11 @@ public class ProductService {
 
     private static String blankToNull(String s) {
         return s == null || s.isBlank() || "all".equalsIgnoreCase(s.trim()) ? null : s.trim();
+    }
+
+    private static boolean needsTranslation(Product p) {
+        return p.getNameHi() == null || p.getNameHi().isBlank()
+                || p.getNameMr() == null || p.getNameMr().isBlank()
+                || p.getNameKn() == null || p.getNameKn().isBlank();
     }
 }

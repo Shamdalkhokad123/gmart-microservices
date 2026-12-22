@@ -107,6 +107,11 @@ services:
       PORT: 8082
       DB_USER: gmart_catalog
       DB_PASSWORD: ${CATALOG_DB_PASSWORD}
+      UPLOAD_DIR: /app/uploads
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.0-flash}
+    volumes:
+      - catalog-uploads:/app/uploads
     depends_on:
       mysql: { condition: service_healthy }
       redis: { condition: service_healthy }
@@ -198,3 +203,4 @@ volumes:
   mysql-data:
   redis-data:
   kafka-data:
+  catalog-uploads:

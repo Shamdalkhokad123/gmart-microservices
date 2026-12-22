@@ -25,6 +25,7 @@ RUN mvn -B -q -pl ${SERVICE} -am -DskipTests package \
 FROM eclipse-temurin:17-jre-jammy
 RUN groupadd --system app && useradd --system --gid app app
 WORKDIR /app
+RUN mkdir -p /app/uploads && chown app:app /app/uploads
 COPY --from=build /app.jar app.jar
 USER app
 # Use most of the container's memory limit for the heap
