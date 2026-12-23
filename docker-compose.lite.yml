@@ -1,0 +1,54 @@
+# Low-memory / free-tier override for docker-compose.prod.yml (skips Kafka and caps RAM).
+# Usage:
+#   docker compose -f docker-compose.prod.yml -f docker-compose.lite.yml up -d --build
+#
+# Requires Docker Compose v2.20+. To re-enable Kafka later, drop "-f docker-compose.lite.yml"
+# and set GMART_KAFKA_ENABLED=true in .env.
+
+services:
+  mysql:
+    command:
+      - --max-connections=150
+      - --innodb-buffer-pool-size=256M
+      - --innodb-flush-log-at-trx-commit=2
+
+  redis:
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+
+  kafka:
+    profiles: [kafka]
+
+  user-service:
+    environment:
+      JAVA_OPTS: ${JAVA_OPTS:--Xms128m -Xmx384m -XX:+ExitOnOutOfMemoryError}
+
+  catalog-service:
+    environment:
+      JAVA_OPTS: ${JAVA_OPTS:--Xms128m -Xmx384m -XX:+ExitOnOutOfMemoryError}
+
+  order-service:
+    environment:
+      GMART_KAFKA_ENABLED: "false"
+      JAVA_OPTS: ${JAVA_OPTS:--Xms128m -Xmx384m -XX:+ExitOnOutOfMemoryError}
+    depends_on:
+      mysql:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+        required: false
+
+  payment-service:
+    environment:
+      JAVA_OPTS: ${JAVA_OPTS:--Xms128m -Xmx384m -XX:+ExitOnOutOfMemoryError}
+
+  store-service:
+    environment:
+      JAVA_OPTS: ${JAVA_OPTS:--Xms128m -Xmx384m -XX:+ExitOnOutOfMemoryError}
+
+  assistant-service:
+    environment:
+      JAVA_OPTS: ${JAVA_OPTS:--Xms128m -Xmx384m -XX:+ExitOnOutOfMemoryError}
+
+  api-gateway:
+    environment:
+      JAVA_OPTS: ${JAVA_OPTS:--Xms96m -Xmx256m -XX:+ExitOnOutOfMemoryError}

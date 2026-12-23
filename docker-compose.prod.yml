@@ -14,7 +14,10 @@ x-service: &service
     JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
     INTERNAL_TOKEN: ${INTERNAL_TOKEN:?set INTERNAL_TOKEN in .env}
     DB_HOST: mysql
+    DB_PORT: ${DB_PORT:-3306}
     REDIS_HOST: redis
+    REDIS_PORT: ${REDIS_PORT:-6379}
+    REDIS_PASSWORD: ${REDIS_PASSWORD:-}
     KAFKA_SERVERS: kafka:9092
     SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${HIKARI_MAX_POOL:-30}
     SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: ${HIKARI_MIN_IDLE:-5}
@@ -127,6 +130,7 @@ services:
       DB_PASSWORD: ${ORDER_DB_PASSWORD}
       DELIVERY_PROMISED_MINUTES: ${DELIVERY_PROMISED_MINUTES:-30}
       DELIVERY_RIDE_MINUTES: ${DELIVERY_RIDE_MINUTES:-20}
+      GMART_KAFKA_ENABLED: ${GMART_KAFKA_ENABLED:-true}
     depends_on:
       mysql: { condition: service_healthy }
       kafka: { condition: service_started }
@@ -140,8 +144,8 @@ services:
       PORT: 8084
       DB_USER: gmart_payment
       DB_PASSWORD: ${PAYMENT_DB_PASSWORD}
-      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:?set RAZORPAY_KEY_ID}
-      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:?set RAZORPAY_KEY_SECRET}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
       RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
     depends_on: { mysql: { condition: service_healthy } }
     healthcheck: *health
@@ -176,6 +180,8 @@ services:
     networks: [gmart]
     environment:
       REDIS_HOST: redis
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       RATE_LIMIT_RPS: ${RATE_LIMIT_RPS:-60}
       RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
       USER_SERVICE_URI: http://user-service:8081
