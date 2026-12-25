@@ -162,6 +162,8 @@ class StoreOrderRulesTest {
         verify(releases).enqueue(eq(9), anyList());
         verify(users).notify(eq("asha"), any(), any(), any(), eq("/orders/9"));
         verify(users).notify(eq("ravi"), any(), any(), any(), eq("/rider"));
+        verify(users).email(org.mockito.ArgumentMatchers.argThat(e -> e.refunded() && e.cancelledByStore()
+                && e.event() == com.gmart.client.OrderEmail.Event.CANCELLED));
     }
 
     @Test

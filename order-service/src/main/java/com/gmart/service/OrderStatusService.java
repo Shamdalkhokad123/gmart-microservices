@@ -1,5 +1,6 @@
 package com.gmart.service;
 
+import com.gmart.client.OrderEmail;
 import com.gmart.entity.OrderDetail;
 import com.gmart.entity.OrderStatus;
 import com.gmart.messaging.OrderEvents;
@@ -158,7 +159,12 @@ public class OrderStatusService {
         log.info("Order {} is now {}", orderId, next);
         eventPublisher.publishEvent(OrderEvents.status(order));
         sendStatusNotification(order, next);
-        return withItems(order);
+        withItems(order);
+        if (users != null && order.getUsername() != null) {
+            if (next == OrderStatus.OUT_FOR_DELIVERY) users.email(OrderEmail.of(OrderEmail.Event.OUT_FOR_DELIVERY, order, false));
+            if (next == OrderStatus.DELIVERED) users.email(OrderEmail.of(OrderEmail.Event.DELIVERED, order, false));
+        }
+        return order;
     }
 
     /** Out for delivery, but the last attempt failed: waiting for the store to send it out again or cancel. */

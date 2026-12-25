@@ -197,4 +197,15 @@ class TrackingServiceTest {
         assertThat(order.getRiderUsername()).isEqualTo("ravi");
         assertThat(order.getDeliveryPartnerName()).isEqualTo("Ravi Kumar");
     }
+
+    @Test
+    void customerIsEmailedWhenSentOutAndDelivered() {
+        order.setTrans("cod");
+        sendOut();
+        tracking.riderDelivered(RIDER, 5);
+        org.mockito.ArgumentCaptor<com.gmart.client.OrderEmail> mail = org.mockito.ArgumentCaptor.forClass(com.gmart.client.OrderEmail.class);
+        verify(users, times(2)).email(mail.capture());
+        assertThat(mail.getAllValues()).extracting(e -> e.event().name()).containsExactly("OUT_FOR_DELIVERY", "DELIVERED");
+        assertThat(mail.getAllValues().get(0).riderName()).isEqualTo("Ravi Kumar");
+    }
 }

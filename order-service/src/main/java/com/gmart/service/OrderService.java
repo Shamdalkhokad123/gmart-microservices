@@ -4,6 +4,7 @@ import com.gmart.web.BusinessException;
 import com.gmart.client.CatalogClient;
 import com.gmart.client.CatalogClient.ProductInfo;
 import com.gmart.client.CatalogClient.StockLine;
+import com.gmart.client.OrderEmail;
 import com.gmart.client.PaymentClient;
 import com.gmart.dto.BillDetails;
 import com.gmart.dto.CheckoutRequest;
@@ -213,6 +214,7 @@ public class OrderService {
                     "Order #" + saved.getOrderId() + " placed",
                     "We've sent your order to " + (saved.getStoreName() != null ? saved.getStoreName() : "the store") + ".",
                     "/orders/" + saved.getOrderId());
+            userClient.email(OrderEmail.of(OrderEmail.Event.PLACED, saved, false));
         }
         return saved;
     }
@@ -318,6 +320,7 @@ public class OrderService {
 
     private void notifyCancelled(OrderDetail order, boolean byStore) {
         if (userClient == null) return;
+        userClient.email(OrderEmail.of(OrderEmail.Event.CANCELLED, order, byStore));
         String id = "#" + order.getOrderId();
         if (byStore) {
             userClient.notify(order.getUsername(), "ORDER", "Order " + id + " was cancelled by the store",

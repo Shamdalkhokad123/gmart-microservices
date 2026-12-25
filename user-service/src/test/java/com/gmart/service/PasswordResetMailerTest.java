@@ -31,7 +31,7 @@ public class PasswordResetMailerTest {
     private final JavaMailSender sender = Mockito.mock(JavaMailSender.class);
 
     private PasswordResetMailer mailer(String host, String from, String siteUrl) {
-        return new PasswordResetMailer(sender, Runnable::run, host, from, siteUrl);
+        return new PasswordResetMailer(new Mailer(sender, Runnable::run, host, from, siteUrl));
     }
 
     @BeforeEach
