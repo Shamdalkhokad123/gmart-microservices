@@ -23,6 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Instant;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -89,9 +90,10 @@ public class OrderService {
     }
 
     /** Price the cart exactly as checkout would, without reserving stock. Used to decide how much to charge online. */
-    public BillDetails quote(String username, String couponCode) {
+    public BillDetails quote(String username, String couponCode, Instant slotStart) {
         List<CartItem> cart = loadCart(username);
-        storeClient.requireAcceptingOrders(cartStore(cart));
+        com.gmart.client.StoreClient.StoreInfo store = storeClient.requireAcceptingOrders(cartStore(cart));
+        chooseSlot(store, slotStart, false);
         Map<Integer, ProductInfo> products = byId(catalog.products(cart.stream().map(CartItem::getProductId).toList()));
         for (CartItem item : cart) {
             ProductInfo p = products.get(item.getProductId());
@@ -109,6 +111,18 @@ public class OrderService {
         BillDetails bill = priceCart(cart, couponCode, username);
         bill.setStoreId(cartStore(cart));
         return bill;
+    }
+
+    public List<DeliverySlots.Slot> deliverySlots(Integer storeId) {
+        com.gmart.client.StoreClient.StoreInfo store = storeClient.get(storeId);
+        return DeliverySlots.available(store.openingTime(), store.closingTime(), Instant.now(), promisedMinutes);
+    }
+
+    /** Null when the customer wants the order as soon as possible. */
+    private DeliverySlots.Slot chooseSlot(com.gmart.client.StoreClient.StoreInfo store, Instant start, boolean paid) {
+        if (start == null) return null;
+        return paid ? DeliverySlots.paid(start, Instant.now(), promisedMinutes)
+                : DeliverySlots.choose(store.openingTime(), store.closingTime(), start, Instant.now(), promisedMinutes);
     }
 
     /** Cash on delivery checkout. */
@@ -129,6 +143,7 @@ public class OrderService {
         }
         List<CartItem> cart = loadCart(username);
         com.gmart.client.StoreClient.StoreInfo store = storeClient.requireAcceptingOrders(cartStore(cart));
+        DeliverySlots.Slot slot = chooseSlot(store, request.getDeliverySlotStart(), payment != null);
         List<StockLine> lines = toLines(cart);
 
         // 1. Reserve stock in catalog-service (fails the whole checkout if anything ran out)
@@ -136,7 +151,7 @@ public class OrderService {
 
         // 2. Save the order here; on any failure, give the stock back
         try {
-            return tx.execute(status -> placeOrder(username, request, payment, cart, reserved, store));
+            return tx.execute(status -> placeOrder(username, request, payment, cart, reserved, store, slot));
         } catch (RuntimeException e) {
             // Give the reserved stock back (saved first, so it is retried if catalog is down)
             stockReleases.sendNow(stockReleases.enqueue(null, lines));
@@ -146,7 +161,7 @@ public class OrderService {
 
     private OrderDetail placeOrder(String username, CheckoutRequest request, OnlinePayment payment,
                                    List<CartItem> cartItems, Map<Integer, ProductInfo> reserved,
-                                   com.gmart.client.StoreClient.StoreInfo store) {
+                                   com.gmart.client.StoreClient.StoreInfo store, DeliverySlots.Slot slot) {
         for (CartItem item : cartItems) {
             applyCurrentPrice(item, reserved.get(item.getProductId())); // charge the current price
         }
@@ -193,7 +208,13 @@ public class OrderService {
         order.setCartItemId(cartItems.get(0).getCartItemId());
         order.setItemsSummary(itemsSummary.length() > 1990 ? itemsSummary.substring(0, 1990) + "…" : itemsSummary);
         order.setStatus(OrderStatus.PLACED);
-        order.setEstimatedDeliveryAt(new Date(now.getTime() + promisedMinutes * 60_000L));
+        if (slot == null) {
+            order.setEstimatedDeliveryAt(new Date(now.getTime() + promisedMinutes * 60_000L));
+        } else {
+            order.setDeliverySlotStart(Date.from(slot.start()));
+            order.setDeliverySlotEnd(Date.from(slot.end()));
+            order.setEstimatedDeliveryAt(Date.from(slot.end()));
+        }
         OrderDetail saved = orderDetailRepository.save(order);
         if (bill.isCouponApplied() && bill.getCouponCode() != null) {
             pricingService.recordCouponUse(bill.getCouponCode());
@@ -210,9 +231,11 @@ public class OrderService {
         eventPublisher.publishEvent(OrderEvents.placed(saved));
         meters.counter("gmart.orders.placed", "payment", String.valueOf(request.getTrans())).increment();
         if (userClient != null) {
+            String when = DeliverySlots.label(saved.getDeliverySlotStart(), saved.getDeliverySlotEnd());
             userClient.notify(saved.getUsername(), "ORDER",
                     "Order #" + saved.getOrderId() + " placed",
-                    "We've sent your order to " + (saved.getStoreName() != null ? saved.getStoreName() : "the store") + ".",
+                    "We've sent your order to " + (saved.getStoreName() != null ? saved.getStoreName() : "the store") + "."
+                            + (when == null ? "" : " Delivery: " + when + "."),
                     "/orders/" + saved.getOrderId());
             userClient.email(OrderEmail.of(OrderEmail.Event.PLACED, saved, false));
         }

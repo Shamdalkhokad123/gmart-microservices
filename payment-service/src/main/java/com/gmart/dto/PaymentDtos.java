@@ -11,7 +11,8 @@ public final class PaymentDtos {
     /** Start an online payment for the current cart. */
     public record CreatePaymentRequest(
             @NotBlank(message = "Shipping address is required") String shippingAddr,
-            String couponCode, Double deliveryLat, Double deliveryLng) {
+            String couponCode, Double deliveryLat, Double deliveryLng,
+            java.time.Instant deliverySlotStart) {
     }
 
     /** Everything the browser needs to open Razorpay Checkout. */

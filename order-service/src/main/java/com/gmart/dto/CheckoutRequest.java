@@ -25,6 +25,12 @@ public class CheckoutRequest {
     public Double getDeliveryLng() { return deliveryLng; }
     public void setDeliveryLng(Double deliveryLng) { this.deliveryLng = deliveryLng; }
 
+    /** Start of the chosen delivery slot; null = as soon as possible. */
+    private java.time.Instant deliverySlotStart;
+
+    public java.time.Instant getDeliverySlotStart() { return deliverySlotStart; }
+    public void setDeliverySlotStart(java.time.Instant deliverySlotStart) { this.deliverySlotStart = deliverySlotStart; }
+
     // Optional coupon code, re-validated on the server
     private String couponCode;
 

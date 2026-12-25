@@ -47,7 +47,7 @@ class TrackingServiceTest {
         statusService.setUserClient(users);
         tracking = new TrackingService(orders, items, statusService, 18);
         tracking.setClients(users, stores);
-        when(stores.get(1)).thenReturn(new StoreInfo(1, "GMart", "APPROVED", true, true, null, null, null, null, null, "owner1"));
+        when(stores.get(1)).thenReturn(new StoreInfo(1, "GMart", "APPROVED", true, true, null, null, null, null, null, "owner1", null, null));
         when(orders.save(any())).thenAnswer(inv -> inv.getArgument(0));
         order = new OrderDetail();
         order.setOrderId(5);

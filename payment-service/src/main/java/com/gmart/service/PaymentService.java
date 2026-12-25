@@ -96,7 +96,7 @@ public class PaymentService {
         if (!razorpay.isConfigured()) {
             throw new BusinessException("Online payment is not set up yet. Please choose cash on delivery.");
         }
-        Quote quote = services.quote(username, request.couponCode());
+        Quote quote = services.quote(username, request.couponCode(), request.deliverySlotStart());
         long amountPaise = toPaise(quote.toPay());
         if (amountPaise < 100) {
             throw new BusinessException("Online payments must be at least ₹1");
@@ -126,6 +126,7 @@ public class PaymentService {
         com.gmart.web.GeoPoint.validate(request.deliveryLat(), request.deliveryLng());
         payment.setDeliveryLat(request.deliveryLat());
         payment.setDeliveryLng(request.deliveryLng());
+        payment.setDeliverySlotStart(request.deliverySlotStart());
         payment.setStatus(PaymentTransaction.Status.CREATED);
         payment.setStoreId(store.id());
         payment.setLinkedAccountId(hasLinkedAccount ? store.razorpayAccountId() : null);
@@ -339,7 +340,7 @@ public class PaymentService {
                 }
                 JsonNode order = services.createPaidOrder(new PaidOrderRequest(locked.getUsername(), locked.getShippingAddr(),
                         locked.getCouponCode(), razorpayOrderId, razorpayPaymentId, locked.getAmountPaise(),
-                        locked.getDeliveryLat(), locked.getDeliveryLng()));
+                        locked.getDeliveryLat(), locked.getDeliveryLng(), locked.getDeliverySlotStart()));
 
                 locked.setStatus(PaymentTransaction.Status.PAID);
                 meters.counter("gmart.payments", "outcome", "paid").increment();

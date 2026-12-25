@@ -120,6 +120,15 @@ public class OrderDetail {
     @Temporal(TemporalType.TIMESTAMP) private Date deliveredAt;
     @Temporal(TemporalType.TIMESTAMP) private Date cancelledAt;
 
+    /** 2-hour slot the customer chose; null = as soon as possible. */
+    @Temporal(TemporalType.TIMESTAMP) private Date deliverySlotStart;
+    @Temporal(TemporalType.TIMESTAMP) private Date deliverySlotEnd;
+
+    public Date getDeliverySlotStart() { return deliverySlotStart; }
+    public void setDeliverySlotStart(Date deliverySlotStart) { this.deliverySlotStart = deliverySlotStart; }
+    public Date getDeliverySlotEnd() { return deliverySlotEnd; }
+    public void setDeliverySlotEnd(Date deliverySlotEnd) { this.deliverySlotEnd = deliverySlotEnd; }
+
     private String deliveryPartnerName;
     private String deliveryPartnerPhone;
 

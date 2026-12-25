@@ -240,4 +240,36 @@ class StoreOrderRulesTest {
                 .hasMessage("GMart Indiranagar is closed right now");
         verify(catalog, never()).reserve(anyList());
     }
+
+    @Test
+    void aSlotOutsideTheStoresHoursIsRefusedBeforeStockIsReserved() {
+        when(cart.findByUserNameAndPaymentStatus("asha", "NP")).thenReturn(List.of(line(1)));
+        when(storeClient.requireAcceptingOrders(1)).thenReturn(new StoreInfo(1, "GMart Indiranagar", "APPROVED", true, true,
+                BigDecimal.TEN, null, null, null, null, null, "09:00", "21:00"));
+        CheckoutRequest request = new CheckoutRequest("Home", "cod");
+        request.setDeliverySlotStart(java.time.Instant.now().plus(java.time.Duration.ofDays(5)));
+        assertThatThrownBy(() -> orderService.checkout("asha", request)).hasMessageContaining("no longer available");
+        verify(catalog, never()).reserve(anyList());
+    }
+
+    @Test
+    void theChosenSlotIsSavedOnTheOrderAndASoonAsPossibleOrderHasNone() {
+        when(cart.findByUserNameAndPaymentStatus("asha", "NP")).thenReturn(List.of(line(1)));
+        when(storeClient.get(1)).thenReturn(new StoreInfo(1, "GMart Indiranagar", "APPROVED", true, true, BigDecimal.TEN, null, null, null));
+        when(storeClient.requireAcceptingOrders(1)).thenCallRealMethod();
+        when(catalog.reserve(anyList())).thenReturn(List.of(product(1, 1, "GMart Indiranagar")));
+        when(orders.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        DeliverySlots.Slot slot = orderService.deliverySlots(1).get(0);
+        CheckoutRequest request = new CheckoutRequest("Home", "cod");
+        request.setDeliverySlotStart(slot.start());
+        OrderDetail later = orderService.checkout("asha", request);
+        assertThat(later.getDeliverySlotStart().toInstant()).isEqualTo(slot.start());
+        assertThat(later.getDeliverySlotEnd().toInstant()).isEqualTo(slot.end());
+        assertThat(later.getEstimatedDeliveryAt()).isEqualTo(later.getDeliverySlotEnd());
+
+        OrderDetail soon = orderService.checkout("asha", new CheckoutRequest("Home", "cod"));
+        assertThat(soon.getDeliverySlotStart()).isNull();
+        assertThat(soon.getEstimatedDeliveryAt()).isBefore(new java.util.Date(System.currentTimeMillis() + 31 * 60_000L));
+    }
 }

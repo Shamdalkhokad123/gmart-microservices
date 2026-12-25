@@ -24,7 +24,10 @@ public class ServiceClients {
 
     public record PaidOrderRequest(String username, String shippingAddr, String couponCode,
                                    String razorpayOrderId, String razorpayPaymentId, long amountPaise,
-                                   Double deliveryLat, Double deliveryLng) {
+                                   Double deliveryLat, Double deliveryLng, java.time.Instant deliverySlotStart) {
+    }
+
+    private record QuoteRequest(String username, String couponCode, java.time.Instant deliverySlotStart) {
     }
 
     private static final ParameterizedTypeReference<JsonNode> JSON = new ParameterizedTypeReference<>() {};
@@ -53,9 +56,9 @@ public class ServiceClients {
         this.stores = new InternalClient("Store service", storeUrl, token, objectMapper);
     }
 
-    /** Server-side total of the customer's cart (throws with the reason if it can't be ordered). */
-    public Quote quote(String username, String couponCode) {
-        return orders.post("/internal/orders/quote", Map.of("username", username, "couponCode", couponCode == null ? "" : couponCode),
+    /** Server-side total of the customer's cart (throws with the reason if it can't be ordered, or not for that slot). */
+    public Quote quote(String username, String couponCode, java.time.Instant deliverySlotStart) {
+        return orders.post("/internal/orders/quote", new QuoteRequest(username, couponCode, deliverySlotStart),
                 new ParameterizedTypeReference<Quote>() {});
     }
 

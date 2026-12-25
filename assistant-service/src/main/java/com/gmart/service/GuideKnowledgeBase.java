@@ -29,8 +29,9 @@ public class GuideKnowledgeBase {
                             2. Browse products or filter by category/search, then click **Add** to put items in your cart.
                             3. Open the cart drawer (or `/cart`) to adjust quantities and apply an available **coupon**.
                             4. Click **Checkout** (`/checkout`), select or add a saved delivery address (you can pin it on the map).
-                            5. Choose **Pay online (Razorpay)** (shown when the store has payouts enabled, or in dev mode) or **Cash on Delivery (COD)**.
-                            6. Track live status and rider location on **My Orders** (`/orders`)."""),
+                            5. Choose a **delivery time**: as soon as possible, or a 2-hour slot today or tomorrow within the store's opening hours.
+                            6. Choose **Pay online (Razorpay)** (shown when the store has payouts enabled, or in dev mode) or **Cash on Delivery (COD)**.
+                            7. Track live status and rider location on **My Orders** (`/orders`)."""),
 
             new GuideEntry("customer-address",
                     List.of(Roles.CUSTOMER, Roles.SUPER_ADMIN),

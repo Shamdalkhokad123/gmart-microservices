@@ -57,6 +57,12 @@ public class PaymentTransaction {
     public Double getDeliveryLng() { return deliveryLng; }
     public void setDeliveryLng(Double deliveryLng) { this.deliveryLng = deliveryLng; }
 
+    /** Start of the delivery slot chosen at checkout (null = as soon as possible). */
+    private java.time.Instant deliverySlotStart;
+
+    public java.time.Instant getDeliverySlotStart() { return deliverySlotStart; }
+    public void setDeliverySlotStart(java.time.Instant deliverySlotStart) { this.deliverySlotStart = deliverySlotStart; }
+
     /** Store being paid (marketplace). */
     @Column(name = "store_id")
     private Integer storeId;

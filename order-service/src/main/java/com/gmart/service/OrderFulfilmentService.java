@@ -64,6 +64,7 @@ public class OrderFulfilmentService {
                     if (secondsSince(o.getConfirmedAt(), now) >= PACKING_SECS) step(o, OrderStatus.PACKED);
                 }
                 case PACKED -> {
+                    if (o.getDeliverySlotStart() != null && now < o.getDeliverySlotStart().getTime()) continue; // too early
                     if (secondsSince(o.getPackedAt(), now) >= RIDER_PICKUP_SECS) step(o, OrderStatus.OUT_FOR_DELIVERY);
                 }
                 case OUT_FOR_DELIVERY -> {

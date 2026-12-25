@@ -14,12 +14,12 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/internal/orders")
 public class InternalOrderController {
 
-    public record QuoteRequest(String username, String couponCode) {
+    public record QuoteRequest(String username, String couponCode, java.time.Instant deliverySlotStart) {
     }
 
     public record PaidOrderRequest(String username, String shippingAddr, String couponCode,
                                    String razorpayOrderId, String razorpayPaymentId, long amountPaise,
-                                   Double deliveryLat, Double deliveryLng) {
+                                   Double deliveryLat, Double deliveryLng, java.time.Instant deliverySlotStart) {
     }
 
     private final OrderService orderService;
@@ -32,7 +32,7 @@ public class InternalOrderController {
     @PostMapping("/quote")
     public ResponseEntity<ApiResponse<BillDetails>> quote(@RequestBody QuoteRequest request) {
         try {
-            return ResponseEntity.ok(ApiResponse.success("Quote", orderService.quote(request.username(), request.couponCode())));
+            return ResponseEntity.ok(ApiResponse.success("Quote", orderService.quote(request.username(), request.couponCode(), request.deliverySlotStart())));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(ApiResponse.error(Errors.userMessage(e)));
         }
@@ -46,6 +46,7 @@ public class InternalOrderController {
             checkout.setCouponCode(request.couponCode());
             checkout.setDeliveryLat(request.deliveryLat());
             checkout.setDeliveryLng(request.deliveryLng());
+            checkout.setDeliverySlotStart(request.deliverySlotStart());
             OrderDetail order = orderService.checkout(request.username(), checkout,
                     new OrderService.OnlinePayment(request.razorpayOrderId(), request.razorpayPaymentId(), request.amountPaise()));
             return ResponseEntity.ok(ApiResponse.success("Order placed", order));

@@ -34,6 +34,12 @@ public class OrderController {
                 trackingService.tracking(com.gmart.security.CurrentUser.of(authentication), orderId)));
     }
 
+    /** Delivery slots a customer can choose for an order from this store. */
+    @GetMapping("/delivery-slots")
+    public ResponseEntity<ApiResponse<List<com.gmart.service.DeliverySlots.Slot>>> deliverySlots(@RequestParam Integer storeId) {
+        return ResponseEntity.ok(ApiResponse.success("Delivery slots", orderService.deliverySlots(storeId)));
+    }
+
     /** Rider: my deliveries. */
     @GetMapping("/rider")
     @PreAuthorize("hasAuthority('ROLE_RIDER')")

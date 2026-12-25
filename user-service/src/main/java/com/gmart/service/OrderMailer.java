@@ -26,12 +26,12 @@ public class OrderMailer {
     public record Item(String name, String unit, Integer quantity, BigDecimal price) {
     }
 
-    /** Sent by order-service. {@code expectedAt} is in epoch milliseconds. */
+    /** Sent by order-service. {@code expectedAt} is in epoch milliseconds; {@code deliverySlot} is ready to show. */
     public record OrderEmail(Event event, String username, Integer orderId, String storeName, List<Item> items,
                              BigDecimal itemTotal, BigDecimal discount, String couponCode, BigDecimal deliveryFee,
                              BigDecimal handlingFee, BigDecimal total, boolean cashOnDelivery, boolean refunded,
                              boolean cancelledByStore, String address, String riderName, Long expectedAt,
-                             String deliveryCode) {
+                             String deliveryCode, String deliverySlot) {
     }
 
     private record Text(String subject, String headline, String message, String button, String note) {
@@ -91,7 +91,8 @@ public class OrderMailer {
         String cash = o.cashOnDelivery() ? "Please keep " + rupees(o.total()) + " ready to pay on delivery." : null;
         return switch (o.event()) {
             case PLACED -> new Text("We've got your order " + id, "Thanks for your order!",
-                    "We've sent it to " + store(o) + "." + by, "Track your order", cash);
+                    "We've sent it to " + store(o) + "." + (o.deliverySlot() == null ? by : " Delivery: " + o.deliverySlot() + "."),
+                    "Track your order", cash);
             case OUT_FOR_DELIVERY -> new Text("Your order " + id + " is on the way", "Your order is on the way",
                     (o.riderName() == null || o.riderName().isBlank() ? "Your delivery partner" : o.riderName())
                             + " is bringing your order." + by, "Track live",

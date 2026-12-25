@@ -47,11 +47,15 @@ class OrderMailerTest {
     }
 
     private static OrderEmail order(Event event, boolean cod, boolean refunded, boolean byStore, String item) {
+        return order(event, cod, refunded, byStore, item, null);
+    }
+
+    private static OrderEmail order(Event event, boolean cod, boolean refunded, boolean byStore, String item, String slot) {
         return new OrderEmail(event, "asha", 7, "Fresh & Co", List.of(new Item(item, "1 kg", 2, new BigDecimal("74.50"))),
                 new BigDecimal("149.00"), new BigDecimal("20.00"), "SAVE20", BigDecimal.ZERO, new BigDecimal("5.00"),
                 new BigDecimal("134.00"), cod, refunded, byStore, "12 MG Road", "Ravi",
                 Instant.parse("2026-12-25T15:00:00Z").toEpochMilli(),
-                event == Event.OUT_FOR_DELIVERY ? "0427" : null);
+                event == Event.OUT_FOR_DELIVERY ? "0427" : null, slot);
     }
 
     private MimeMessage sent(OrderEmail o) throws Exception {
@@ -60,6 +64,13 @@ class OrderMailerTest {
         verify(sender).send(mail.capture());
         mail.getValue().saveChanges();
         return mail.getValue();
+    }
+
+    @Test
+    void orderReceivedShowsTheChosenSlotInsteadOfATime() throws Exception {
+        MimeMessage m = sent(order(Event.PLACED, true, false, false, "Rice", "Sat 26 Dec, 5 PM to 7 PM"));
+        assertThat(part(m, "text/html")).contains("Delivery: Sat 26 Dec, 5 PM to 7 PM.").doesNotContain("Expected by");
+        assertThat(part(m, "text/plain")).contains("Delivery: Sat 26 Dec, 5 PM to 7 PM.");
     }
 
     @Test

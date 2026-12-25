@@ -211,8 +211,10 @@ public class OrderStatusService {
                                 + " is on the way with your order. Your delivery code is " + order.getDeliveryCode()
                                 + ". Share it only when you have your order.", link);
                 if (order.getRiderUsername() != null && !order.getRiderUsername().isBlank()) {
+                    String when = DeliverySlots.label(order.getDeliverySlotStart(), order.getDeliverySlotEnd());
                     users.notify(order.getRiderUsername(), "ORDER", "New delivery assigned: " + id,
-                            "Deliver to: " + (order.getShippingAddr() != null ? order.getShippingAddr() : "Customer address"), "/rider");
+                            "Deliver to: " + (order.getShippingAddr() != null ? order.getShippingAddr() : "Customer address")
+                                    + (when == null ? "" : ". Delivery time: " + when), "/rider");
                 }
             }
             case DELIVERED -> users.notify(order.getUsername(), "ORDER", "Order " + id + " delivered",
