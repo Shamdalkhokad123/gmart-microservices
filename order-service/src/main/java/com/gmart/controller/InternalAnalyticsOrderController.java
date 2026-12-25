@@ -181,7 +181,7 @@ public class InternalAnalyticsOrderController {
                 .filter(o -> o.getStatus() != OrderStatus.CANCELLED)
                 .toList();
 
-        BigDecimal revenue = sum(activeOrders, OrderDetail::getTotalAmount);
+        BigDecimal revenue = sum(activeOrders, InternalAnalyticsOrderController::kept);
         BigDecimal itemTotal = sum(activeOrders, OrderDetail::getItemTotal);
         BigDecimal discountTotal = sum(activeOrders, OrderDetail::getDiscount);
         BigDecimal deliveryFeeTotal = sum(activeOrders, OrderDetail::getDeliveryFee);
@@ -198,17 +198,18 @@ public class InternalAnalyticsOrderController {
         long onlineOrders = current.stream().filter(o -> "razorpay".equalsIgnoreCase(o.getTrans())).count();
         long codOrders = current.stream().filter(o -> "cod".equalsIgnoreCase(o.getTrans())).count();
         BigDecimal paidAmount = sum(current.stream()
-                .filter(o -> "PAID".equalsIgnoreCase(o.getPaymentStatus())).toList(), OrderDetail::getTotalAmount);
+                .filter(o -> "PAID".equalsIgnoreCase(o.getPaymentStatus())).toList(), InternalAnalyticsOrderController::kept);
         BigDecimal pendingCodAmount = sum(activeOrders.stream()
                 .filter(o -> "cod".equalsIgnoreCase(o.getTrans()) && !"PAID".equalsIgnoreCase(o.getPaymentStatus())).toList(),
-                OrderDetail::getTotalAmount);
+                InternalAnalyticsOrderController::kept);
         BigDecimal refundedAmount = sum(current.stream()
-                .filter(o -> "REFUNDED".equalsIgnoreCase(o.getPaymentStatus())).toList(), OrderDetail::getTotalAmount);
+                .filter(o -> "REFUNDED".equalsIgnoreCase(o.getPaymentStatus())).toList(), OrderDetail::getTotalAmount)
+                .add(sum(current, OrderDetail::getRefundedAmount));
 
         List<OrderDetail> prevActive = previous.stream()
                 .filter(o -> o.getStatus() != OrderStatus.CANCELLED)
                 .toList();
-        BigDecimal prevRevenue = sum(prevActive, OrderDetail::getTotalAmount);
+        BigDecimal prevRevenue = sum(prevActive, InternalAnalyticsOrderController::kept);
         long prevOrders = previous.size();
 
         Map<String, Object> result = new LinkedHashMap<>();
@@ -344,7 +345,7 @@ public class InternalAnalyticsOrderController {
             List<OrderDetail> list = e.getValue();
             List<OrderDetail> active = list.stream().filter(o -> o.getStatus() != OrderStatus.CANCELLED).toList();
             long cancelled = countStatus(list, OrderStatus.CANCELLED);
-            BigDecimal rev = sum(active, OrderDetail::getTotalAmount);
+            BigDecimal rev = sum(active, InternalAnalyticsOrderController::kept);
             BigDecimal comm = active.stream().map(InternalAnalyticsOrderController::commissionOf)
                     .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, RoundingMode.HALF_UP);
             String storeName = list.stream().map(OrderDetail::getStoreName).filter(Objects::nonNull).findFirst()
@@ -426,7 +427,7 @@ public class InternalAnalyticsOrderController {
                 .filter(o -> o.getUsername() != null && !o.getUsername().isBlank())
                 .collect(Collectors.groupingBy(OrderDetail::getUsername));
         return byUser.entrySet().stream().map(e -> {
-            BigDecimal spent = sum(e.getValue(), OrderDetail::getTotalAmount);
+            BigDecimal spent = sum(e.getValue(), InternalAnalyticsOrderController::kept);
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("username", e.getKey());
             m.put("orderCount", e.getValue().size());
@@ -445,7 +446,7 @@ public class InternalAnalyticsOrderController {
             m.put("date", e.getKey().toString());
             m.put("orders", e.getValue().size());
             if (includeFinancials) {
-                m.put("revenue", sum(e.getValue(), OrderDetail::getTotalAmount));
+                m.put("revenue", sum(e.getValue(), InternalAnalyticsOrderController::kept));
             }
             return m;
         }).toList();
@@ -455,8 +456,13 @@ public class InternalAnalyticsOrderController {
         return orders.stream().filter(o -> o.getStatus() == status).count();
     }
 
+    /** Order total less what was refunded for single items. */
+    private static BigDecimal kept(OrderDetail o) {
+        return nz(o.getTotalAmount()).subtract(nz(o.getRefundedAmount()));
+    }
+
     private static BigDecimal commissionOf(OrderDetail o) {
-        BigDecimal items = nz(o.getItemTotal()).subtract(nz(o.getDiscount())).max(BigDecimal.ZERO);
+        BigDecimal items = nz(o.getItemTotal()).subtract(nz(o.getDiscount())).subtract(nz(o.getRefundedAmount())).max(BigDecimal.ZERO);
         BigDecimal pct = o.getCommissionPercent() == null ? BigDecimal.ZERO : o.getCommissionPercent();
         return items.multiply(pct).divide(HUNDRED, 2, RoundingMode.HALF_UP);
     }

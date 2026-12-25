@@ -64,6 +64,26 @@ class EarningsServiceTest {
     }
 
     @Test
+    void refundedItemsCountAsNotSold() {
+        // half of 200 refunded; commission 10 %
+        OrderDetail online = order(1, "razorpay", OrderStatus.DELIVERED, "PAID", "200.00", "0", "20.00", "5.00", "225.00");
+        online.setRefundedAmount(new BigDecimal("100.00"));
+        online.setRefundReversedAmount(new BigDecimal("90.00"));
+        OrderDetail cash = order(2, "cod", OrderStatus.DELIVERED, "PAID", "200.00", "0", "20.00", "5.00", "225.00");
+        cash.setRefundedAmount(new BigDecimal("100.00"));
+        when(repo.findByStoreIdOrderByOrderDateDesc(1)).thenReturn(List.of(online, cash));
+
+        EarningsService.Report r = service.report(OWNER, null, LocalDate.now().minusDays(1), LocalDate.now());
+        assertThat(r.refunded()).isEqualByComparingTo("200.00");
+        assertThat(r.itemsNet()).isEqualByComparingTo("200.00");
+        assertThat(r.storeShare()).isEqualByComparingTo("180.00");
+        assertThat(r.transferredOnline()).isEqualByComparingTo("90.00");
+        assertThat(r.cashCollected()).isEqualByComparingTo("125.00");
+        // keeps 125 cash, owes 10 commission + 25 fees -> its 90 share
+        assertThat(r.owedToPlatform()).isEqualByComparingTo("35.00");
+    }
+
+    @Test
     void staffCannotSeeEarningsAndOwnersOnlyTheirOwn() {
         assertThatThrownBy(() -> service.report(new CurrentUser("staff", Roles.STAFF, 1), null, null, null))
                 .isInstanceOf(BusinessException.class);

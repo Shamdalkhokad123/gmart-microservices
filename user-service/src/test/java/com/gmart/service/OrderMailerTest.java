@@ -90,6 +90,20 @@ class OrderMailerTest {
     }
 
     @Test
+    void itemRefundListsOnlyTheRefund() throws Exception {
+        MimeMessage m = sent(order(Event.REFUNDED, false, true, false, "Rice"));
+        assertThat(m.getSubject()).isEqualTo("\u20B9134 refunded for your order #7");
+        assertThat(part(m, "text/plain")).contains("Fresh & Co refunded \u20B9134", "Rice", "original payment method", "Refunded: \u20B9134")
+                .doesNotContain("Delivery:", "Handling:", "Paid online");
+    }
+
+    @Test
+    void cashRefundSaysTheStorePaysBack() throws Exception {
+        MimeMessage m = sent(order(Event.REFUNDED, true, true, false, "Rice"));
+        assertThat(part(m, "text/plain")).contains("the store pays you back directly").doesNotContain("Banks");
+    }
+
+    @Test
     void productNamesCannotInjectHtml() throws Exception {
         MimeMessage m = sent(order(Event.DELIVERED, true, false, false, "<script>x</script>{{link}}"));
         assertThat(part(m, "text/html")).contains("&lt;script&gt;").doesNotContain("<script>");

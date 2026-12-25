@@ -127,6 +127,60 @@ public class RazorpayClient {
         return post("/payments/" + paymentId + "/refund", body);
     }
 
+    /** Note on refunds and reversals that says which GMart refund they belong to. */
+    public static final String REFUND_KEY = "gmart_refund";
+
+    /** Refunds part of a payment without touching the store's transfer. Razorpay ignores repeats of the idempotency key. */
+    public Map<String, Object> refundPart(String paymentId, long amountPaise, String key, String idempotencyKey) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("amount", amountPaise);
+        body.put("speed", "normal");
+        body.put("notes", Map.of(REFUND_KEY, key));
+        try {
+            return http.post().uri("/payments/{id}/refund", paymentId).header("X-Refund-Idempotency", idempotencyKey)
+                    .contentType(MediaType.APPLICATION_JSON).body(body).retrieve().body(JSON_MAP);
+        } catch (RestClientException e) {
+            throw gatewayError("refund part of " + paymentId, e);
+        }
+    }
+
+    /** GET /payments/{id}/refunds (the latest 100). */
+    public java.util.List<Map<String, Object>> fetchRefunds(String paymentId) {
+        return items(get("/payments/{id}/refunds?count=100", paymentId));
+    }
+
+    /** Route transfers created together with a Razorpay order. */
+    @SuppressWarnings("unchecked")
+    public java.util.List<Map<String, Object>> fetchOrderTransfers(String razorpayOrderId) {
+        Object transfers = get("/orders/{id}/?expand[]=transfers", razorpayOrderId).get("transfers");
+        return transfers instanceof java.util.List<?> list ? (java.util.List<Map<String, Object>>) list
+                : transfers instanceof Map<?, ?> map ? items((Map<String, Object>) map) : java.util.List.of();
+    }
+
+    /** GET /transfers/{id}/reversals */
+    public java.util.List<Map<String, Object>> fetchReversals(String transferId) {
+        return items(get("/transfers/{id}/reversals", transferId));
+    }
+
+    /** Takes part of a transfer back from the store's linked account. */
+    public Map<String, Object> reverseTransfer(String transferId, long amountPaise, String key) {
+        return post("/transfers/" + transferId + "/reversals", Map.of("amount", amountPaise, "notes", Map.of(REFUND_KEY, key)));
+    }
+
+    private Map<String, Object> get(String path, String id) {
+        try {
+            Map<String, Object> body = http.get().uri(path, id).retrieve().body(JSON_MAP);
+            return body == null ? Map.of() : body;
+        } catch (RestClientException e) {
+            throw gatewayError("GET " + path + " for " + id, e);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static java.util.List<Map<String, Object>> items(Map<String, Object> collection) {
+        return collection.get("items") instanceof java.util.List<?> list ? (java.util.List<Map<String, Object>>) list : java.util.List.of();
+    }
+
     /** Checkout handler signature: HMAC_SHA256(order_id + "|" + payment_id, key_secret). */
     public boolean isValidPaymentSignature(String razorpayOrderId, String razorpayPaymentId, String signature) {
         if (!isConfigured() || signature == null) return false;

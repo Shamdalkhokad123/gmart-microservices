@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
 @Service
 public class OrderMailer {
 
-    public enum Event { PLACED, OUT_FOR_DELIVERY, DELIVERED, CANCELLED }
+    public enum Event { PLACED, OUT_FOR_DELIVERY, DELIVERED, CANCELLED, REFUNDED }
 
     public record Item(String name, String unit, Integer quantity, BigDecimal price) {
     }
@@ -101,6 +101,11 @@ public class OrderMailer {
                     o.refunded() ? rupees(o.total()) + " is being refunded to your original payment method. "
                             + "Banks usually take 5 to 7 working days to show it."
                             : "You don't have to pay anything for this order.");
+            // Here items and total are the refunded ones only
+            case REFUNDED -> new Text(rupees(o.total()) + " refunded for your order " + id, "You got a refund",
+                    store(o) + " refunded " + rupees(o.total()) + " for the items below.", "View order",
+                    o.cashOnDelivery() ? "You paid in cash, so the store pays you back directly. Haven't received it? Please contact the store."
+                            : "The money goes back to your original payment method. Banks usually take 5 to 7 working days to show it.");
         };
     }
 
@@ -148,6 +153,7 @@ public class OrderMailer {
         if (o.discount() != null && o.discount().signum() > 0) {
             rows.add(Map.entry("Discount" + (o.couponCode() == null ? "" : " (" + o.couponCode() + ")"), "-" + rupees(o.discount())));
         }
+        if (o.event() == Event.REFUNDED) return rows;
         rows.add(Map.entry("Delivery", o.deliveryFee() == null || o.deliveryFee().signum() == 0 ? "Free" : rupees(o.deliveryFee())));
         if (o.handlingFee() != null && o.handlingFee().signum() > 0) {
             rows.add(Map.entry("Handling", rupees(o.handlingFee())));
@@ -157,6 +163,7 @@ public class OrderMailer {
 
     private static String totalLabel(OrderEmail o) {
         if (o.event() == Event.CANCELLED) return "Order total";
+        if (o.event() == Event.REFUNDED) return "Refunded";
         if (!o.cashOnDelivery()) return "Paid online";
         return o.event() == Event.DELIVERED ? "Paid in cash" : "To pay in cash";
     }

@@ -11,9 +11,19 @@ public record OrderEmail(Event event, String username, Integer orderId, String s
                          BigDecimal handlingFee, BigDecimal total, boolean cashOnDelivery, boolean refunded,
                          boolean cancelledByStore, String address, String riderName, Long expectedAt) {
 
-    public enum Event { PLACED, OUT_FOR_DELIVERY, DELIVERED, CANCELLED }
+    public enum Event { PLACED, OUT_FOR_DELIVERY, DELIVERED, CANCELLED, REFUNDED }
 
     public record Item(String name, String unit, Integer quantity, BigDecimal price) {
+    }
+
+    /** Some items were refunded: lists only those, with the coupon's share as the discount. */
+    public static OrderEmail refund(OrderDetail o, com.gmart.entity.OrderRefund r) {
+        BigDecimal gross = r.getItems().stream().map(i -> i.getPrice().multiply(BigDecimal.valueOf(i.getQuantity())))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return new OrderEmail(Event.REFUNDED, o.getUsername(), o.getOrderId(), o.getStoreName(),
+                r.getItems().stream().map(i -> new Item(i.getProductName(), i.getUnit(), i.getQuantity(), i.getPrice())).toList(),
+                gross, gross.subtract(r.getAmount()), o.getCouponCode(), null, null, r.getAmount(),
+                r.getMethod() == com.gmart.entity.OrderRefund.Method.CASH, true, false, o.getShippingAddr(), null, null);
     }
 
     /** The order must have its items loaded. */

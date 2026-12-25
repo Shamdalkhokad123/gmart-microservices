@@ -19,10 +19,24 @@ public class InternalPaymentController {
     public record RefundRequest(String razorpayPaymentId, long amountPaise) {
     }
 
+    public record PartRefundRequest(String razorpayPaymentId, long amountPaise, long reversePaise, String key) {
+    }
+
     private final PaymentService paymentService;
 
     public InternalPaymentController(PaymentService paymentService) {
         this.paymentService = paymentService;
+    }
+
+    /** Refund of single items. Safe to repeat with the same key. */
+    @PostMapping("/refund-part")
+    public ResponseEntity<ApiResponse<PaymentService.PartRefund>> refundPart(@RequestBody PartRefundRequest request) {
+        try {
+            return ResponseEntity.ok(ApiResponse.success("Refunded", paymentService.refundPart(request.razorpayPaymentId(),
+                    request.amountPaise(), request.reversePaise(), request.key())));
+        } catch (Exception e) {
+            return ResponseEntity.status(502).body(ApiResponse.error("Refund failed: " + Errors.userMessage(e)));
+        }
     }
 
     @PostMapping("/refund")

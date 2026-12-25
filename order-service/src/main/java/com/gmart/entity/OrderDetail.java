@@ -29,6 +29,16 @@ public class OrderDetail {
     @Column(precision = 10, scale = 2) private BigDecimal discount;
     private String couponCode;
 
+    /** Refunded for single items after delivery (a cancelled order is refunded in full instead). */
+    @Column(precision = 10, scale = 2) private BigDecimal refundedAmount;
+    /** Part of it taken back from the store's Razorpay transfer. */
+    @Column(precision = 10, scale = 2) private BigDecimal refundReversedAmount;
+
+    public BigDecimal getRefundedAmount() { return refundedAmount; }
+    public void setRefundedAmount(BigDecimal refundedAmount) { this.refundedAmount = refundedAmount; }
+    public BigDecimal getRefundReversedAmount() { return refundReversedAmount; }
+    public void setRefundReversedAmount(BigDecimal refundReversedAmount) { this.refundReversedAmount = refundReversedAmount; }
+
     private String username;
 
     // --- Map and live tracking ---

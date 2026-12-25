@@ -239,6 +239,65 @@ public class PaymentService {
         }
     }
 
+    /** {@code reversalPending}: the customer was paid, but the store's share still has to be taken back. */
+    public record PartRefund(String refundId, boolean reversalPending) {
+    }
+
+    /**
+     * Refunds part of a payment and takes {@code reversePaise} back from the store's transfer. Repeating it with
+     * the same key never does either twice: both are looked up at Razorpay first, by the key in their notes.
+     */
+    public PartRefund refundPart(String razorpayPaymentId, long amountPaise, long reversePaise, String key) {
+        if (razorpayPaymentId == null || amountPaise < 100 || key == null || key.length() < 10) {
+            throw new BusinessException("Invalid refund");
+        }
+        PaymentTransaction payment = paymentRepository.findFirstByRazorpayPaymentId(razorpayPaymentId)
+                .orElseThrow(() -> new BusinessException("Payment not found", 404));
+        return tx.execute(status -> {
+            // One refund per payment at a time: Razorpay has no key that stops a double transfer reversal
+            paymentRepository.lockByRazorpayOrderId(payment.getRazorpayOrderId());
+            String refundId = refundOnce(razorpayPaymentId, amountPaise, key);
+            boolean pending = false;
+            if (reversePaise > 0 && payment.hasTransfer()) {
+                try {
+                    reverseOnce(payment, reversePaise, key);
+                } catch (RuntimeException e) {
+                    log.error("Refunded {} ({} paise), but could not take back {} paise from {}", razorpayPaymentId,
+                            amountPaise, reversePaise, payment.getLinkedAccountId(), e);
+                    pending = true;
+                }
+            }
+            return new PartRefund(refundId, pending);
+        });
+    }
+
+    private String refundOnce(String razorpayPaymentId, long amountPaise, String key) {
+        int failed = 0;
+        for (Map<String, Object> r : razorpay.fetchRefunds(razorpayPaymentId)) {
+            if (!hasKey(r, key)) continue;
+            if (!"failed".equals(r.get("status"))) return String.valueOf(r.get("id"));
+            failed++;
+        }
+        // A refund that failed for good needs a new key, or Razorpay would only return the failed one
+        return String.valueOf(razorpay.refundPart(razorpayPaymentId, amountPaise, key,
+                failed == 0 ? key : key + "-" + failed).get("id"));
+    }
+
+    private void reverseOnce(PaymentTransaction payment, long reversePaise, String key) {
+        String transferId = razorpay.fetchOrderTransfers(payment.getRazorpayOrderId()).stream()
+                .filter(t -> payment.getLinkedAccountId().equals(t.get("recipient")))
+                .map(t -> String.valueOf(t.get("id"))).findFirst()
+                .orElseThrow(() -> new IllegalStateException("No transfer to " + payment.getLinkedAccountId()));
+        if (razorpay.fetchReversals(transferId).stream().noneMatch(r -> hasKey(r, key))) {
+            razorpay.reverseTransfer(transferId, reversePaise, key);
+        }
+    }
+
+    private static boolean hasKey(Map<String, Object> entity, String key) {
+        // Razorpay sends empty notes as a list
+        return entity.get("notes") instanceof Map<?, ?> notes && key.equals(notes.get(RazorpayClient.REFUND_KEY));
+    }
+
     /** Full refund requested by order-service when a paid order is cancelled. Returns the refund id. */
     public String refund(String razorpayPaymentId, long amountPaise) {
         boolean reverse = paymentRepository.findFirstByRazorpayPaymentId(razorpayPaymentId)
