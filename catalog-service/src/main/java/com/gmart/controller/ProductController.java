@@ -5,12 +5,17 @@ import com.gmart.dto.PageResponse;
 import com.gmart.entity.Product;
 import com.gmart.security.CurrentUser;
 import com.gmart.security.Roles;
+import com.gmart.service.ProductImportService;
 import com.gmart.service.ProductService;
+import com.gmart.web.BusinessException;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.util.List;
 
 @RestController
@@ -18,9 +23,11 @@ import java.util.List;
 public class ProductController {
 
     private final ProductService productService;
+    private final ProductImportService importService;
 
-    public ProductController(ProductService productService) {
+    public ProductController(ProductService productService, ProductImportService importService) {
         this.productService = productService;
+        this.importService = importService;
     }
 
     /** Customers: products of active stores; filter by store, category or search text. */
@@ -77,6 +84,24 @@ public class ProductController {
     @PreAuthorize(Roles.CAN_MANAGE_STORE)
     public ResponseEntity<ApiResponse<Product>> create(Authentication auth, @RequestBody Product product) {
         return ResponseEntity.ok(ApiResponse.success("Product created", productService.create(CurrentUser.of(auth), product)));
+    }
+
+    /** Many products from a CSV file. Without {@code confirm} it only reports what would be added and any mistakes. */
+    @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize(Roles.CAN_MANAGE_STORE)
+    public ResponseEntity<ApiResponse<ProductImportService.Result>> importCsv(Authentication auth,
+                                                                              @RequestParam("file") MultipartFile file,
+                                                                              @RequestParam(defaultValue = "false") boolean confirm,
+                                                                              @RequestParam(required = false) Integer storeId) {
+        byte[] bytes;
+        try {
+            bytes = file.getBytes();
+        } catch (IOException e) {
+            throw new BusinessException("Could not read the file");
+        }
+        return ResponseEntity.ok(confirm
+                ? ApiResponse.success("Products added", importService.add(CurrentUser.of(auth), storeId, bytes))
+                : ApiResponse.success("File checked", importService.check(CurrentUser.of(auth), storeId, bytes)));
     }
 
     @PutMapping("/{id}")

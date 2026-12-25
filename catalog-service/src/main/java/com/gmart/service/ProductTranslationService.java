@@ -79,13 +79,29 @@ public class ProductTranslationService {
         return !apiKey.isBlank();
     }
 
+    /**
+     * Translates many new products, one after another in a single background task: a task each would
+     * overflow the queue and hit the translation service's rate limit.
+     */
+    public void scheduleAllAfterCommit(List<Product> added) {
+        if (!isConfigured() || added.isEmpty()) {
+            return;
+        }
+        Map<Integer, String> names = new LinkedHashMap<>();
+        added.forEach(p -> names.put(p.getProductId(), p.getProductName()));
+        afterCommit(() -> names.forEach((id, name) -> translateAndSave(id, name, false)));
+    }
+
     /** Schedules translation after the current transaction commits so the async thread sees the saved row. */
     public void scheduleAfterCommit(Integer productId, String englishName, boolean overwriteExisting) {
         if (!isConfigured() || productId == null || englishName == null || englishName.isBlank()) {
             return;
         }
-        Runnable task = () -> translationExecutor.execute(
-                () -> translateAndSave(productId, englishName.trim(), overwriteExisting));
+        afterCommit(() -> translateAndSave(productId, englishName.trim(), overwriteExisting));
+    }
+
+    private void afterCommit(Runnable work) {
+        Runnable task = () -> translationExecutor.execute(work);
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override

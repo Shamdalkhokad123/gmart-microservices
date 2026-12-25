@@ -133,4 +133,16 @@ class ProductTranslationServiceTest {
         service.applyTranslation(10, "Fresh Milk", translated, true);
         assertThat(p.getNameHi()).isEqualTo("ताज़ा दूध");
     }
+
+    /** A task per product would overflow the executor's queue and fail the whole upload. */
+    @Test
+    void manyNewProductsAreTranslatedInOneBackgroundTask() {
+        java.util.List<Runnable> tasks = new java.util.ArrayList<>();
+        ProductTranslationService service = new ProductTranslationService(
+                "test-key", "gemini-2.0-flash", "http://127.0.0.1:1", 5,
+                objectMapper, mock(ProductRepository.class), mock(CacheManager.class), tasks::add);
+        service.scheduleAllAfterCommit(java.util.stream.IntStream.range(0, 1000)
+                .mapToObj(i -> new Product(i, "P" + i, "", "Fruits", BigDecimal.ONE, null)).toList());
+        assertThat(tasks).hasSize(1);
+    }
 }

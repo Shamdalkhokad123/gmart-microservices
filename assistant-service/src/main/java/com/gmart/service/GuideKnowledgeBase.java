@@ -75,11 +75,11 @@ public class GuideKnowledgeBase {
 
             new GuideEntry("store-products",
                     List.of(Roles.STORE_OWNER, Roles.STAFF, Roles.SUPER_ADMIN),
-                    List.of("product", "add product", "price", "stock", "inventory", "update stock", "out of stock"),
+                    List.of("product", "add product", "bulk upload", "csv", "price", "stock", "inventory", "update stock", "out of stock"),
                     "How to add products & update stock",
                     """
                             1. Open **My Store → Products** (`/store/products`).
-                            2. To **add a product:** fill in name, category, selling price, MRP, pack unit, stock quantity, description, and image URL, then save.
+                            2. To **add a product:** fill in name, category, selling price, MRP, pack unit, stock quantity, description, and image URL, then save. To add many at once, click **Bulk upload**, download the template, fill it in and upload it as a CSV file. Mistakes are listed row by row, and nothing is added until every row is correct.
                             3. To **update price or stock:** find the product in the list, edit its price/stock inline or in the edit form, and save.
                             4. Stock is automatically reserved when an order is placed and released if the order is cancelled."""),
 
