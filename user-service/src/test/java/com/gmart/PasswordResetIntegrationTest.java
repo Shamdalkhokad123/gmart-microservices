@@ -1,13 +1,14 @@
 package com.gmart;
 
 import com.jayway.jsonpath.JsonPath;
+import jakarta.mail.Session;
+import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
-import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -17,6 +18,7 @@ import org.mockito.ArgumentCaptor;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -42,6 +44,7 @@ class PasswordResetIntegrationTest {
 
     @Test
     void emailedLinkResetsThePasswordAndResponseDoesNotRevealAccounts() throws Exception {
+        when(mailSender.createMimeMessage()).thenReturn(new MimeMessage((Session) null));
         String known = postJson("/auth/forgot-password", "{\"identifier\":\"john_doe\"}", "198.51.100.50")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.debugResetLink").isEmpty())
@@ -51,9 +54,10 @@ class PasswordResetIntegrationTest {
                 .andReturn().getResponse().getContentAsString();
         assertThat(JsonPath.<Object>read(known, "$.data")).isEqualTo(JsonPath.read(unknown, "$.data"));
 
-        ArgumentCaptor<SimpleMailMessage> mail = ArgumentCaptor.forClass(SimpleMailMessage.class);
+        ArgumentCaptor<MimeMessage> mail = ArgumentCaptor.forClass(MimeMessage.class);
         verify(mailSender, timeout(5000)).send(mail.capture());
-        String text = mail.getValue().getText();
+        mail.getValue().saveChanges();
+        String text = com.gmart.service.PasswordResetMailerTest.part(mail.getValue(), "text/plain");
         assertThat(text).contains("https://gmart.test/reset-password#token=");
         String token = text.split("#token=")[1].split("\\s")[0];
 

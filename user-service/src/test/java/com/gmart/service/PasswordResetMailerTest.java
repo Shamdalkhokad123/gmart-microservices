@@ -1,6 +1,11 @@
 package com.gmart.service;
 
+import jakarta.mail.Multipart;
+import jakarta.mail.Part;
+import jakarta.mail.Session;
+import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -8,7 +13,6 @@ import org.mockito.Mockito;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mail.MailSendException;
-import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -18,15 +22,47 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(OutputCaptureExtension.class)
-class PasswordResetMailerTest {
+public class PasswordResetMailerTest {
 
     private static final String PATH = "/reset-password#token=secret-token";
     private final JavaMailSender sender = Mockito.mock(JavaMailSender.class);
 
     private PasswordResetMailer mailer(String host, String from, String siteUrl) {
         return new PasswordResetMailer(sender, Runnable::run, host, from, siteUrl);
+    }
+
+    @BeforeEach
+    void newMessage() {
+        when(sender.createMimeMessage()).thenReturn(new MimeMessage((Session) null));
+    }
+
+    private MimeMessage sentMail() throws Exception {
+        ArgumentCaptor<MimeMessage> mail = ArgumentCaptor.forClass(MimeMessage.class);
+        verify(sender).send(mail.capture());
+        mail.getValue().saveChanges();
+        return mail.getValue();
+    }
+
+    /** Content of the first part of that type, searched through nested multiparts. */
+    public static String part(Part p, String type) throws Exception {
+        if (p.isMimeType(type)) return String.valueOf(p.getContent());
+        if (p.getContent() instanceof Multipart m) {
+            for (int i = 0; i < m.getCount(); i++) {
+                String found = part(m.getBodyPart(i), type);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    @Test
+    void usernameCannotInjectHtml() throws Exception {
+        mailer("smtp.test", "no-reply@gmart.test", "https://gmart.test")
+                .sendAfterCommit("<img src=x>{{link}}", "alice@test.com", PATH, 15);
+        assertThat(part(sentMail(), "text/html")).contains("&lt;img src=x&gt;{{link}}").doesNotContain("<img src=x>");
     }
 
     @AfterEach
@@ -37,20 +73,23 @@ class PasswordResetMailerTest {
     }
 
     @Test
-    void emailsAnAbsoluteLinkAndNeverLogsTheToken(CapturedOutput output) {
+    void emailsAnAbsoluteLinkAndNeverLogsTheToken(CapturedOutput output) throws Exception {
         mailer("smtp.test", "no-reply@gmart.test", "https://gmart.test/").sendAfterCommit("alice", "alice@test.com", PATH, 15);
 
-        ArgumentCaptor<SimpleMailMessage> mail = ArgumentCaptor.forClass(SimpleMailMessage.class);
-        verify(sender).send(mail.capture());
-        assertThat(mail.getValue().getTo()).containsExactly("alice@test.com");
-        assertThat(mail.getValue().getFrom()).isEqualTo("no-reply@gmart.test");
-        assertThat(mail.getValue().getText()).contains("https://gmart.test" + PATH).contains("15 minutes");
+        MimeMessage mail = sentMail();
+        assertThat(mail.getAllRecipients()[0].toString()).isEqualTo("alice@test.com");
+        assertThat(mail.getFrom()[0].toString()).isEqualTo("GMart <no-reply@gmart.test>");
+        String link = "https://gmart.test" + PATH;
+        assertThat(part(mail, "text/plain")).contains(link).contains("15 minutes");
+        assertThat(part(mail, "text/html")).contains("href=\"" + link + "\"").contains("15 minutes").contains("cid:logo")
+                .doesNotContain("{{");
+        assertThat(part(mail, "image/png")).isNotNull();
         assertThat(output.getAll()).contains("sent for user 'alice'").doesNotContain("secret-token");
     }
 
     @Test
     void mailServerFailureIsLoggedWithoutTheTokenAndNotThrown(CapturedOutput output) {
-        doThrow(new MailSendException("connection refused")).when(sender).send(any(SimpleMailMessage.class));
+        doThrow(new MailSendException("connection refused")).when(sender).send(any(MimeMessage.class));
 
         mailer("smtp.test", "no-reply@gmart.test", "https://gmart.test").sendAfterCommit("alice", "alice@test.com", PATH, 15);
 
@@ -61,10 +100,10 @@ class PasswordResetMailerTest {
     void waitsForTheCommit() {
         TransactionSynchronizationManager.initSynchronization();
         mailer("smtp.test", "no-reply@gmart.test", "https://gmart.test").sendAfterCommit("alice", "alice@test.com", PATH, 15);
-        verify(sender, never()).send(any(SimpleMailMessage.class));
+        verify(sender, never()).send(any(MimeMessage.class));
 
         TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
-        verify(sender).send(any(SimpleMailMessage.class));
+        verify(sender).send(any(MimeMessage.class));
     }
 
     @Test
