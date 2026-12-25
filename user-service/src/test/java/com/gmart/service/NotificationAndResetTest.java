@@ -27,7 +27,7 @@ class NotificationAndResetTest {
         PasswordResetTokenRepository tokens = Mockito.mock(PasswordResetTokenRepository.class);
         NotificationService notifs = Mockito.mock(NotificationService.class);
         BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
-        PasswordResetService svc = new PasswordResetService(users, tokens, encoder, notifs, true);
+        PasswordResetService svc = new PasswordResetService(users, tokens, encoder, notifs, Mockito.mock(PasswordResetMailer.class), true);
 
         User u = new User(1L, "alice", "Alice", 9876543210L, "alice@test.com", encoder.encode("oldpass123"), "BLR", Roles.CUSTOMER);
         when(users.findByEmail("alice@test.com")).thenReturn(Optional.of(u));
@@ -65,11 +65,22 @@ class NotificationAndResetTest {
         UserRepository users = Mockito.mock(UserRepository.class);
         PasswordResetTokenRepository tokens = Mockito.mock(PasswordResetTokenRepository.class);
         NotificationService notifs = Mockito.mock(NotificationService.class);
-        PasswordResetService svc = new PasswordResetService(users, tokens, new BCryptPasswordEncoder(), notifs, true);
+        PasswordResetService svc = new PasswordResetService(users, tokens, new BCryptPasswordEncoder(), notifs, Mockito.mock(PasswordResetMailer.class), true);
 
         var res = svc.requestReset("nobody@test.com");
         assertNull(res.debugResetLink());
         assertTrue(res.message().contains("If an account matches"));
+    }
+
+    @Test
+    void withoutMailEveryIdentifierGetsTheSameUnavailableAnswer() {
+        UserRepository users = Mockito.mock(UserRepository.class);
+        PasswordResetTokenRepository tokens = Mockito.mock(PasswordResetTokenRepository.class);
+        PasswordResetService svc = new PasswordResetService(users, tokens, new BCryptPasswordEncoder(),
+                Mockito.mock(NotificationService.class), Mockito.mock(PasswordResetMailer.class), false);
+
+        assertEquals(503, assertThrows(BusinessException.class, () -> svc.requestReset("alice")).getStatus());
+        Mockito.verifyNoInteractions(users, tokens);
     }
 
     @Test

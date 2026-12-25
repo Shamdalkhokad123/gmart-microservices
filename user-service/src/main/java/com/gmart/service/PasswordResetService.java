@@ -6,8 +6,6 @@ import com.gmart.repository.PasswordResetTokenRepository;
 import com.gmart.repository.UserRepository;
 import com.gmart.security.Roles;
 import com.gmart.web.BusinessException;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -25,8 +23,7 @@ import java.util.Optional;
 @Service
 public class PasswordResetService {
 
-    private static final Logger log = LoggerFactory.getLogger(PasswordResetService.class);
-    private static final long TTL_MS = 15L * 60_000L; // 15 minutes
+    private static final long TTL_MINUTES = 15;
     private static final SecureRandom RANDOM = new SecureRandom();
 
     public record RequestResult(String message, String debugResetLink) {}
@@ -35,6 +32,7 @@ public class PasswordResetService {
     private final PasswordResetTokenRepository tokens;
     private final PasswordEncoder passwordEncoder;
     private final NotificationService notifications;
+    private final PasswordResetMailer mailer;
     private final boolean exposeResetLink;
 
     public PasswordResetService(
@@ -42,11 +40,13 @@ public class PasswordResetService {
             PasswordResetTokenRepository tokens,
             PasswordEncoder passwordEncoder,
             NotificationService notifications,
+            PasswordResetMailer mailer,
             @Value("${gmart.auth.expose-reset-link:false}") boolean exposeResetLink) {
         this.users = users;
         this.tokens = tokens;
         this.passwordEncoder = passwordEncoder;
         this.notifications = notifications;
+        this.mailer = mailer;
         this.exposeResetLink = exposeResetLink;
     }
 
@@ -56,9 +56,13 @@ public class PasswordResetService {
      */
     @Transactional
     public RequestResult requestReset(String identifier) {
-        String genericMsg = "If an account matches that email or username, a password reset link has been generated (valid for 15 minutes).";
+        String genericMsg = "If an account matches that email or username, a password reset link is on its way by email (valid for " + TTL_MINUTES + " minutes).";
         if (identifier == null || identifier.isBlank()) {
             throw new BusinessException("Please enter your email or username", 400);
+        }
+        // Same answer for every identifier, so this doesn't reveal accounts either
+        if (!mailer.isConfigured() && !exposeResetLink) {
+            throw new BusinessException("Password reset by email isn't available right now. Please contact support.", 503);
         }
         String key = identifier.trim();
         Optional<User> opt = users.findByEmail(key);
@@ -83,13 +87,13 @@ public class PasswordResetService {
         prt.setEmail(user.getEmail());
         prt.setTokenHash(sha256(rawToken));
         prt.setCreatedAt(new Date());
-        prt.setExpiresAt(new Date(System.currentTimeMillis() + TTL_MS));
+        prt.setExpiresAt(new Date(System.currentTimeMillis() + TTL_MINUTES * 60_000L));
         prt.setUsed(false);
         tokens.save(prt);
 
-        String link = "/reset-password?token=" + rawToken;
-        // Logged for local/Docker testing until SMTP/SES email provider is connected
-        log.warn("[PASSWORD_RESET] user='{}' email='{}' resetPath='{}' (expires in 15 min)", user.getUsername(), user.getEmail(), link);
+        // Token after '#', not '?': browsers never send that part to a server, so it stays out of access logs
+        String link = "/reset-password#token=" + rawToken;
+        mailer.sendAfterCommit(user.getUsername(), user.getEmail(), link, TTL_MINUTES);
 
         return new RequestResult(genericMsg, exposeResetLink ? link : null);
     }

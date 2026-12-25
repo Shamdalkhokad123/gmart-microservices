@@ -68,6 +68,15 @@ ADMIN_USERNAME=${ADMIN_USERNAME}
 ADMIN_EMAIL=${ADMIN_EMAIL}
 ADMIN_PASSWORD=${ADMIN_PASSWORD}
 
+# Password reset emails (blank = Forgot password tells customers to contact support).
+# SITE_URL is the public address of the site, e.g. https://gmart.example
+SITE_URL=
+MAIL_FROM=
+SMTP_HOST=
+SMTP_PORT=587
+SMTP_USERNAME=
+SMTP_PASSWORD=
+
 # Optional: add live Razorpay keys when enabling online payments (blank = COD only)
 RAZORPAY_KEY_ID=
 RAZORPAY_KEY_SECRET=

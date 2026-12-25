@@ -102,6 +102,7 @@ The full launch checklist (Razorpay activation, hosting, legal pages) is
 | `DB_USER`, `DB_PASSWORD` | **required** (use a per-service DB user, not root) | `root` / `root` | user, catalog, order, payment |
 | `DB_HOST` | `localhost` | `localhost` | user, catalog, order, payment |
 | `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | first start only | not needed (demo admin) | user |
+| `SITE_URL`, `MAIL_FROM`, `SMTP_HOST`, `SMTP_PORT` (587), `SMTP_USERNAME`, `SMTP_PASSWORD` | needed for "Forgot password" emails | not needed (link shown on the page) | user |
 | `DELIVERY_PROMISED_MINUTES`, `DELIVERY_RIDE_MINUTES` | `30`, `20` | `10`, `20` | order |
 | `ALLOWED_ORIGINS` | only if the site is on another domain | localhost:4200/4000 | gateway |
 | `REDIS_HOST` | `localhost` | `localhost` | catalog |

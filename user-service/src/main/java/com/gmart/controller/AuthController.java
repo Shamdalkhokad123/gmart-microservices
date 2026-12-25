@@ -100,6 +100,12 @@ public class AuthController {
         try {
             limiter.acquire("forgot-ip:" + com.gmart.web.RateLimiter.clientIp(http), 10, java.time.Duration.ofHours(1),
                     "Too many reset requests. Please try again later.");
+            // Per account too, so nobody's inbox can be flooded from many addresses
+            if (body != null && body.identifier() != null && !body.identifier().isBlank()) {
+                limiter.acquire("forgot-id:" + com.gmart.service.PasswordResetService.sha256(
+                                body.identifier().trim().toLowerCase(java.util.Locale.ROOT)),
+                        5, java.time.Duration.ofHours(1), "Too many reset requests. Please try again later.");
+            }
             var result = passwordResetService.requestReset(body != null ? body.identifier() : null);
             return ResponseEntity.ok(ApiResponse.success(result.message(), result));
         } catch (com.gmart.web.BusinessException e) {
