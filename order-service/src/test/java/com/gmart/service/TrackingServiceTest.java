@@ -1,5 +1,7 @@
 package com.gmart.service;
 
+import com.gmart.client.StoreClient;
+import com.gmart.client.StoreClient.StoreInfo;
 import com.gmart.client.UserClient;
 import com.gmart.client.UserClient.UserInfo;
 import com.gmart.entity.OrderDetail;
@@ -18,6 +20,9 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 /** Live rider tracking: who may assign, report and see locations, and when. */
@@ -26,6 +31,7 @@ class TrackingServiceTest {
     private final OrderDetailRepository orders = mock(OrderDetailRepository.class);
     private final CartItemRepository items = mock(CartItemRepository.class);
     private final UserClient users = mock(UserClient.class);
+    private final StoreClient stores = mock(StoreClient.class);
     private OrderStatusService statusService;
     private TrackingService tracking;
     private OrderDetail order;
@@ -40,6 +46,9 @@ class TrackingServiceTest {
         statusService = new OrderStatusService(orders, items, mock(ApplicationEventPublisher.class), 20);
         statusService.setUserClient(users);
         tracking = new TrackingService(orders, items, statusService, 18);
+        tracking.setClients(users, stores);
+        when(stores.get(1)).thenReturn(new StoreInfo(1, "GMart", "APPROVED", true, true, null, null, null, null, null, "owner1"));
+        when(orders.save(any())).thenAnswer(inv -> inv.getArgument(0));
         order = new OrderDetail();
         order.setOrderId(5);
         order.setUsername("asha");
@@ -115,5 +124,77 @@ class TrackingServiceTest {
     void impossibleCoordinatesAreRejected() {
         sendOut();
         assertThatThrownBy(() -> tracking.reportLocation(RIDER, 5, 123.0, 77.64)).hasMessage("That map location isn't valid");
+    }
+
+    // ---- failed deliveries ----
+
+    private void fail() {
+        sendOut();
+        tracking.reportFailedDelivery(RIDER, 5, "Customer unreachable");
+    }
+
+    @Test
+    void failedDeliveryTellsCustomerAndStoreOwnerOnce() {
+        fail();
+        tracking.reportFailedDelivery(RIDER, 5, "Wrong address"); // correcting the reason doesn't notify again
+        assertThat(order.getDeliveryFailedReason()).isEqualTo("Wrong address");
+        verify(users, times(1)).notify(eq("asha"), any(), contains("couldn't deliver"), any(), eq("/orders/5"));
+        verify(users, times(1)).notify(eq("owner1"), any(), contains("Delivery failed"), any(), eq("/store/orders"));
+    }
+
+    @Test
+    void failedDeliveryIsRecordedEvenIfTheStoreServiceIsDown() {
+        when(stores.get(1)).thenThrow(new BusinessException("Store service unavailable", 503));
+        fail();
+        assertThat(order.getDeliveryFailedAt()).isNotNull();
+    }
+
+    @Test
+    void storeCannotMarkAFailedDeliveryDelivered() {
+        order.setPaymentStatus("PENDING");
+        fail();
+        assertThatThrownBy(() -> statusService.advance(STAFF, 5, OrderStatus.DELIVERED, null, null))
+                .isInstanceOf(BusinessException.class).hasMessageContaining("Send it out again or cancel it");
+        assertThat(order.getPaymentStatus()).isEqualTo("PENDING");
+    }
+
+    @Test
+    void riderCanStillHandItOverIfTheCustomerTurnsUp() {
+        fail();
+        tracking.riderDelivered(RIDER, 5);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.DELIVERED);
+        assertThat(order.getDeliveryFailedAt()).isNull();
+    }
+
+    @Test
+    void sendingOutAgainWithAnotherRiderClearsTheFailure() {
+        fail();
+        when(users.get("mohan")).thenReturn(new UserInfo("mohan", "Mohan", "9845000005", Roles.RIDER, 1));
+        statusService.advance(STAFF, 5, OrderStatus.OUT_FOR_DELIVERY, null, null, "mohan");
+        assertThat(order.getDeliveryFailedAt()).isNull();
+        assertThat(order.getDeliveryFailedReason()).isNull();
+        assertThat(order.getRiderUsername()).isEqualTo("mohan");
+        assertThat(order.getDeliveryPartnerName()).isEqualTo("Mohan");
+        assertThatThrownBy(() -> tracking.riderDelivered(RIDER, 5)).hasMessage("This delivery isn't assigned to you");
+    }
+
+    @Test
+    void sendingOutAgainWithSomeoneWithoutAnAccountRemovesThePreviousRider() {
+        fail();
+        assertThatThrownBy(() -> statusService.advance(STAFF, 5, OrderStatus.OUT_FOR_DELIVERY, " ", null, null))
+                .hasMessage("Delivery partner name and phone are required");
+        assertThat(order.getRiderUsername()).isEqualTo("ravi");
+        statusService.advance(STAFF, 5, OrderStatus.OUT_FOR_DELIVERY, "Courier", "9000000000", null);
+        assertThat(order.getRiderUsername()).isNull();
+        assertThat(order.getDeliveryPartnerName()).isEqualTo("Courier");
+    }
+
+    @Test
+    void doubleClickOnSendOutKeepsTheRider() {
+        sendOut();
+        when(users.get("mohan")).thenReturn(new UserInfo("mohan", "Mohan", "9845000005", Roles.RIDER, 1));
+        statusService.advance(STAFF, 5, OrderStatus.OUT_FOR_DELIVERY, null, null, "mohan");
+        assertThat(order.getRiderUsername()).isEqualTo("ravi");
+        assertThat(order.getDeliveryPartnerName()).isEqualTo("Ravi Kumar");
     }
 }

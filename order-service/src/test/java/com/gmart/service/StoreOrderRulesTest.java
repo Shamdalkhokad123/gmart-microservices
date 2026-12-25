@@ -29,6 +29,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 /** Marketplace rules for carts and orders: one store per cart, who may see / process / cancel. */
@@ -135,6 +137,53 @@ class StoreOrderRulesTest {
     void customerCancelsTheirOwnOrder() {
         orderService.cancelOrder(9, CUSTOMER);
         assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+    }
+
+    // ---- cancelling after a failed delivery ----
+
+    private void failedDelivery() {
+        order.setStatus(OrderStatus.OUT_FOR_DELIVERY);
+        order.setDeliveryFailedAt(new java.util.Date());
+        order.setPaymentStatus("PAID");
+        order.setRazorpayPaymentId("pay_1");
+        when(cart.findByOrderId(9)).thenReturn(List.of(line(1)));
+        when(payments.refund("pay_1", 10000L)).thenReturn("rfnd_1");
+    }
+
+    @Test
+    void ownerCancelsAFailedDeliveryWithRefundStockAndNotifications() {
+        failedDelivery();
+        order.setRiderUsername("ravi");
+        com.gmart.client.UserClient users = mock(com.gmart.client.UserClient.class);
+        orderService.setUserClient(users);
+        orderService.cancelOrder(9, OWNER_1, true);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(order.getPaymentStatus()).isEqualTo("REFUNDED");
+        verify(releases).enqueue(eq(9), anyList());
+        verify(users).notify(eq("asha"), any(), any(), any(), eq("/orders/9"));
+        verify(users).notify(eq("ravi"), any(), any(), any(), eq("/rider"));
+    }
+
+    @Test
+    void damagedItemsStayOutOfStockButOnlyAfterAFailedDelivery() {
+        failedDelivery();
+        orderService.cancelOrder(9, OWNER_1, false);
+        verify(releases, never()).enqueue(any(), anyList());
+
+        order.setStatus(OrderStatus.PACKED);
+        order.setPaymentStatus("PENDING");
+        orderService.cancelOrder(9, CUSTOMER, false);
+        verify(releases).enqueue(eq(9), anyList());
+    }
+
+    @Test
+    void onlyTheStoreCanCancelAFailedDeliveryAndNobodyOneInProgress() {
+        failedDelivery();
+        assertThatThrownBy(() -> orderService.cancelOrder(9, CUSTOMER)).hasMessage("This order can no longer be cancelled");
+        assertThatThrownBy(() -> orderService.cancelOrder(9, STAFF_1)).hasMessage("Only the store owner can cancel orders");
+        order.setDeliveryFailedAt(null);
+        assertThatThrownBy(() -> orderService.cancelOrder(9, OWNER_1)).hasMessage("This order can no longer be cancelled");
+        verify(payments, never()).refund(any(), anyLong());
     }
 
     // ---- one store per cart ----

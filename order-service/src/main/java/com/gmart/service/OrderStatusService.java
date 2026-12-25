@@ -70,10 +70,21 @@ public class OrderStatusService {
     @Transactional
     public OrderDetail advance(com.gmart.security.CurrentUser me, Integer orderId, OrderStatus next, String riderName,
                                String riderPhone, String riderUsername) {
+        orderRepository.lockForUpdate(orderId);
         OrderDetail order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new BusinessException("Order not found", 404));
         if (me != null && !me.canManage(order.getStoreId())) {
             throw new BusinessException("You can only manage your own store's orders", 403);
+        }
+        boolean retry = isDeliveryFailed(order) && next == OrderStatus.OUT_FOR_DELIVERY;
+        if (next == OrderStatus.OUT_FOR_DELIVERY && order.getStatus() == next && !retry) {
+            return withItems(order); // already sent out (double click): keep the rider it has
+        }
+        if (retry && (riderUsername == null || riderUsername.isBlank())) {
+            if (isBlank(riderName) || isBlank(riderPhone)) {
+                throw new BusinessException("Delivery partner name and phone are required");
+            }
+            order.setRiderUsername(null); // someone without an account takes over from the previous rider
         }
         if (next == OrderStatus.OUT_FOR_DELIVERY && riderUsername != null && !riderUsername.isBlank()) {
             com.gmart.client.UserClient.UserInfo rider = users.get(riderUsername.trim());
@@ -97,10 +108,15 @@ public class OrderStatusService {
     private OrderDetail doAdvance(OrderDetail order, OrderStatus next, String riderName, String riderPhone) {
         Integer orderId = order.getOrderId();
         OrderStatus current = order.getStatus() == null ? OrderStatus.PLACED : order.getStatus();
-        if (current == next) {
+        boolean retry = isDeliveryFailed(order) && next == OrderStatus.OUT_FOR_DELIVERY;
+        if (current == next && !retry) {
             return withItems(order); // already there (double click, retry)
         }
-        if (NEXT.get(current) != next) {
+        if (isDeliveryFailed(order) && next == OrderStatus.DELIVERED) {
+            // Would also record cash that was never collected
+            throw new BusinessException("The delivery of order #" + orderId + " failed. Send it out again or cancel it.", 409);
+        }
+        if (!retry && NEXT.get(current) != next) {
             throw new BusinessException("Order #" + orderId + " is " + current + " and cannot move to " + next);
         }
         // Validate everything before changing the order
@@ -117,6 +133,8 @@ public class OrderStatusService {
                 order.setDeliveryPartnerName(riderName.trim());
                 order.setDeliveryPartnerPhone(riderPhone.trim());
                 order.setOutForDeliveryAt(now);
+                order.setDeliveryFailedReason(null);
+                order.setDeliveryFailedAt(null);
                 // The rider starts at the store until their phone reports a position
                 if (order.getStoreLat() != null) {
                     order.setRiderLat(order.getStoreLat());
@@ -141,6 +159,11 @@ public class OrderStatusService {
         eventPublisher.publishEvent(OrderEvents.status(order));
         sendStatusNotification(order, next);
         return withItems(order);
+    }
+
+    /** Out for delivery, but the last attempt failed: waiting for the store to send it out again or cancel. */
+    static boolean isDeliveryFailed(OrderDetail order) {
+        return order.getStatus() == OrderStatus.OUT_FOR_DELIVERY && order.getDeliveryFailedAt() != null;
     }
 
     private void sendStatusNotification(OrderDetail order, OrderStatus next) {

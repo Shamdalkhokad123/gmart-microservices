@@ -13,6 +13,14 @@ import java.util.List;
 
 @Repository
 public interface OrderDetailRepository extends JpaRepository<OrderDetail, Integer> {
+    /**
+     * Locks the order row until the transaction ends. Call it first in every change to a running order, so
+     * e.g. "Delivered" from the rider and "Cancel and refund" from the store can't both go through.
+     */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select o from OrderDetail o where o.orderId = :id")
+    java.util.Optional<OrderDetail> lockForUpdate(@Param("id") Integer id);
+
     List<OrderDetail> findByUsernameOrderByOrderDateDesc(String username);
     List<OrderDetail> findAllByOrderByOrderDateDesc();
 

@@ -67,6 +67,7 @@ public class OrderFulfilmentService {
                     if (secondsSince(o.getPackedAt(), now) >= RIDER_PICKUP_SECS) step(o, OrderStatus.OUT_FOR_DELIVERY);
                 }
                 case OUT_FOR_DELIVERY -> {
+                    if (OrderStatusService.isDeliveryFailed(o)) continue; // the store decides what happens next
                     long ridden = secondsSince(o.getOutForDeliveryAt(), now);
                     if (ridden >= RIDE_SECS) {
                         step(o, OrderStatus.DELIVERED);

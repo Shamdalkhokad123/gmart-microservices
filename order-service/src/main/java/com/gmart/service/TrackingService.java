@@ -22,6 +22,8 @@ import java.util.List;
 @Service
 public class TrackingService {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(TrackingService.class);
+
     /** What the order page needs to draw the map. Rider fields are null unless out for delivery. */
     public record Tracking(Integer orderId, String status, Double storeLat, Double storeLng,
                            Double deliveryLat, Double deliveryLng, String riderName, String riderPhone,
@@ -33,6 +35,14 @@ public class TrackingService {
     private final CartItemRepository items;
     private final OrderStatusService statusService;
     private final double riderSpeedKmh;
+    private com.gmart.client.UserClient users;
+    private com.gmart.client.StoreClient stores;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setClients(com.gmart.client.UserClient users, com.gmart.client.StoreClient stores) {
+        this.users = users;
+        this.stores = stores;
+    }
 
     public TrackingService(OrderDetailRepository orders, CartItemRepository items, OrderStatusService statusService,
                            @Value("${gmart.delivery.rider-speed-kmh:18}") double riderSpeedKmh) {
@@ -66,7 +76,7 @@ public class TrackingService {
     /** Rider's phone: current position, only for their own order while it's out for delivery. */
     @Transactional
     public Tracking reportLocation(CurrentUser me, Integer orderId, Double lat, Double lng) {
-        OrderDetail o = load(orderId);
+        OrderDetail o = lockAndLoad(orderId);
         requireAssignedRider(me, o);
         if (o.getStatus() != OrderStatus.OUT_FOR_DELIVERY) {
             throw new BusinessException("This delivery isn't in progress", 409);
@@ -97,7 +107,7 @@ public class TrackingService {
     /** Rider hands the order over. Location sharing ends with it. */
     @Transactional
     public OrderDetail riderDelivered(CurrentUser me, Integer orderId) {
-        OrderDetail o = load(orderId);
+        OrderDetail o = lockAndLoad(orderId);
         requireAssignedRider(me, o);
         o.setDeliveryFailedReason(null);
         o.setDeliveryFailedAt(null);
@@ -105,10 +115,11 @@ public class TrackingService {
         return statusService.advance(null, orderId, OrderStatus.DELIVERED, null, null);
     }
 
-    /** Rider reports a failed delivery attempt with a structured reason (keeps order open for store follow-up). */
+    /** Rider reports a failed delivery attempt with a structured reason . The order stays out for
+     *  delivery until the store sends it out again or cancels it; the store owner and the customer are told. */
     @Transactional
     public OrderDetail reportFailedDelivery(CurrentUser me, Integer orderId, String reason) {
-        OrderDetail o = load(orderId);
+        OrderDetail o = lockAndLoad(orderId);
         if (!isAssignedRider(me, o) && !me.canManage(o.getStoreId())) {
             throw new BusinessException("This delivery isn't assigned to you", 403);
         }
@@ -119,12 +130,38 @@ public class TrackingService {
         if (clean.isEmpty()) {
             throw new BusinessException("Please choose a reason for the failed delivery", 400);
         }
+        boolean firstReport = o.getDeliveryFailedAt() == null;
         o.setDeliveryFailedReason(clean.length() > 200 ? clean.substring(0, 200) : clean);
         o.setDeliveryFailedAt(new Date());
         o.setRiderLat(null);
         o.setRiderLng(null);
         o.setRiderLocationAt(null);
-        return orders.save(o);
+        OrderDetail saved = orders.save(o);
+        if (firstReport) {
+            notifyFailedDelivery(saved);
+        }
+        return saved;
+    }
+
+    /** Best effort: a notification problem must not lose the rider's report. */
+    private void notifyFailedDelivery(OrderDetail o) {
+        if (users == null) return;
+        String id = "#" + o.getOrderId();
+        users.notify(o.getUsername(), "ORDER", "We couldn't deliver order " + id,
+                "The store will send it out again or cancel it. If your phone number or address needs a correction, please contact the store.",
+                "/orders/" + o.getOrderId());
+        try {
+            String owner = stores == null || o.getStoreId() == null ? null : stores.get(o.getStoreId()).ownerUsername();
+            users.notify(owner, "ORDER", "Delivery failed: order " + id,
+                    o.getDeliveryFailedReason() + ". Send it out again or cancel it.", "/store/orders");
+        } catch (RuntimeException e) {
+            log.warn("Could not notify the store about the failed delivery of order {}: {}", o.getOrderId(), e.getMessage());
+        }
+    }
+
+    private OrderDetail lockAndLoad(Integer orderId) {
+        orders.lockForUpdate(orderId);
+        return load(orderId);
     }
 
     private OrderDetail load(Integer orderId) {

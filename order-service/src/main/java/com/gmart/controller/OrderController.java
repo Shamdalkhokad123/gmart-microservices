@@ -87,7 +87,7 @@ public class OrderController {
     public record Location(Double lat, Double lng) {
     }
 
-    /** Store staff: confirm, pack, send out (with rider) and mark delivered. */
+    /** Store staff: confirm, pack, send out (with rider), mark delivered, and send out again after a failed delivery. */
     @PutMapping("/{orderId}/status")
     @PreAuthorize(com.gmart.security.Roles.CAN_MANAGE_STORE)
     public ResponseEntity<ApiResponse<OrderDetail>> updateStatus(Authentication authentication, @PathVariable Integer orderId, @RequestBody StatusUpdate update) {
@@ -146,9 +146,10 @@ public class OrderController {
     }
 
     @PostMapping("/{orderId}/cancel")
-    public ResponseEntity<ApiResponse<OrderDetail>> cancel(Authentication authentication, @PathVariable Integer orderId) {
+    public ResponseEntity<ApiResponse<OrderDetail>> cancel(Authentication authentication, @PathVariable Integer orderId,
+                                                           @RequestParam(defaultValue = "true") boolean restock) {
         try {
-            OrderDetail order = orderService.cancelOrder(orderId, com.gmart.security.CurrentUser.of(authentication));
+            OrderDetail order = orderService.cancelOrder(orderId, com.gmart.security.CurrentUser.of(authentication), restock);
             return ResponseEntity.ok(ApiResponse.success("Order cancelled", order));
         } catch (com.gmart.web.BusinessException e) {
             int status = e.getStatus() == 404 || e.getStatus() == 403 ? e.getStatus() : 400;

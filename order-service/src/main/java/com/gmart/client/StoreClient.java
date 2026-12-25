@@ -16,10 +16,10 @@ public class StoreClient {
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record StoreInfo(Integer id, String name, String status, boolean open, boolean acceptingOrders,
                             BigDecimal commissionPercent, String razorpayAccountId, Double latitude, Double longitude,
-                            Double deliveryRadiusKm) {
+                            Double deliveryRadiusKm, String ownerUsername) {
         public StoreInfo(Integer id, String name, String status, boolean open, boolean acceptingOrders,
                          BigDecimal commissionPercent, String razorpayAccountId, Double latitude, Double longitude) {
-            this(id, name, status, open, acceptingOrders, commissionPercent, razorpayAccountId, latitude, longitude, null);
+            this(id, name, status, open, acceptingOrders, commissionPercent, razorpayAccountId, latitude, longitude, null, null);
         }
     }
 

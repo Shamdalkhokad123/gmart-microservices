@@ -272,17 +272,29 @@ public class OrderService {
      * super admin. Staff can't cancel or refund.
      */
     public OrderDetail cancelOrder(Integer orderId, com.gmart.security.CurrentUser me) {
+        return cancelOrder(orderId, me, true);
+    }
+
+    /**
+     * As above. After a failed delivery the store owner (or super admin) can cancel too; {@code restock} = false
+     * then keeps damaged or spoiled items out of stock. It is ignored for orders that never left the store.
+     */
+    public OrderDetail cancelOrder(Integer orderId, com.gmart.security.CurrentUser me, boolean restock) {
+        boolean[] byStore = new boolean[1];
         Long[] releaseId = new Long[1];
         OrderDetail cancelled = tx.execute(status -> {
+            orderDetailRepository.lockForUpdate(orderId);
             OrderDetail order = getOrder(orderId);
             boolean customer = order.getUsername().equals(me.username());
             if (!customer && !me.canOwn(order.getStoreId())) {
                 throw new BusinessException(me.isStaff() && me.worksFor(order.getStoreId())
                         ? "Only the store owner can cancel orders" : "Order not found", me.isStaff() ? 403 : 404);
             }
-            if (order.getStatus() == null || !order.getStatus().isCancellable()) {
+            boolean failedDelivery = OrderStatusService.isDeliveryFailed(order) && me.canOwn(order.getStoreId());
+            if (order.getStatus() == null || !(order.getStatus().isCancellable() || failedDelivery)) {
                 throw new BusinessException("This order can no longer be cancelled");
             }
+            byStore[0] = !customer;
             order.setStatus(OrderStatus.CANCELLED);
             order.setCancelledAt(new Date());
             // If payment-service can't refund, the exception rolls the cancellation back
@@ -292,13 +304,31 @@ public class OrderService {
             }
             orderDetailRepository.save(order);
             // Stock to give back is recorded in the same transaction as the cancellation
-            releaseId[0] = stockReleases.enqueue(order.getOrderId(), toLines(order.getItems()));
+            if (restock || !failedDelivery) {
+                releaseId[0] = stockReleases.enqueue(order.getOrderId(), toLines(order.getItems()));
+            }
             eventPublisher.publishEvent(OrderEvents.status(order));
             return order;
         });
         stockReleases.sendNow(releaseId[0]);
         meters.counter("gmart.orders.cancelled", "refunded", String.valueOf("REFUNDED".equals(cancelled.getPaymentStatus()))).increment();
+        notifyCancelled(cancelled, byStore[0]);
         return cancelled;
+    }
+
+    private void notifyCancelled(OrderDetail order, boolean byStore) {
+        if (userClient == null) return;
+        String id = "#" + order.getOrderId();
+        if (byStore) {
+            userClient.notify(order.getUsername(), "ORDER", "Order " + id + " was cancelled by the store",
+                    "REFUNDED".equals(order.getPaymentStatus())
+                            ? "Your payment is being refunded to the original payment method."
+                            : "You don't have to pay anything for this order.", "/orders/" + order.getOrderId());
+        }
+        if (order.getRiderUsername() != null) {
+            userClient.notify(order.getRiderUsername(), "ORDER", "Order " + id + " cancelled",
+                    "Please bring the items back to the store.", "/rider");
+        }
     }
 
     public List<OrderDetail> getOrdersForUser(String username) {
