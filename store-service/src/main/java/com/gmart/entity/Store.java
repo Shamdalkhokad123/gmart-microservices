@@ -72,6 +72,23 @@ public class Store {
         return isOpenAt(java.time.LocalTime.now(java.time.ZoneId.of("Asia/Kolkata")));
     }
 
+    /**
+     * Closed only because of the time of day, so customers can still order for a delivery slot once it opens.
+     * False when the owner closed the store, and for hours too short for a 2-hour slot.
+     */
+    @JsonIgnore
+    public boolean isOrdersForLater() {
+        return isOrdersForLaterAt(java.time.LocalTime.now(java.time.ZoneId.of("Asia/Kolkata")));
+    }
+
+    public boolean isOrdersForLaterAt(java.time.LocalTime now) {
+        if (!open || isOpenAt(now)) return false;
+        // Closed by the clock, so both times are set and readable
+        long minutes = java.time.Duration.between(java.time.LocalTime.parse(openingTime.trim()),
+                java.time.LocalTime.parse(closingTime.trim())).toMinutes();
+        return Math.floorMod(minutes, 24 * 60) >= 120;
+    }
+
     public boolean isOpenAt(java.time.LocalTime now) {
         if (!open) return false;
         if (openingTime == null || openingTime.isBlank() || closingTime == null || closingTime.isBlank()) {

@@ -47,7 +47,7 @@ class TrackingServiceTest {
         statusService.setUserClient(users);
         tracking = new TrackingService(orders, items, statusService, 18);
         tracking.setClients(users, stores);
-        when(stores.get(1)).thenReturn(new StoreInfo(1, "GMart", "APPROVED", true, true, null, null, null, null, null, "owner1", null, null));
+        when(stores.get(1)).thenReturn(new StoreInfo(1, "GMart", "APPROVED", true, true, null, null, null, null, null, "owner1", null, null, false));
         when(orders.save(any())).thenAnswer(inv -> inv.getArgument(0));
         order = new OrderDetail();
         order.setOrderId(5);
@@ -96,6 +96,24 @@ class TrackingServiceTest {
         assertThat(t.riderName()).isEqualTo("Ravi Kumar");
         assertThat(t.remainingKm()).isBetween(0.3, 0.5);   // ~0.38 km left
         assertThat(t.etaMinutes()).isEqualTo(2);           // at 18 km/h
+    }
+
+    @Test
+    void riderHistoryCountsTodaysCashAndIsOnlyForRiders() {
+        OrderDetail cash = new OrderDetail();
+        cash.setTrans("cod");
+        cash.setTotalAmount(new java.math.BigDecimal("134.00"));
+        OrderDetail online = new OrderDetail();
+        online.setTrans("razorpay");
+        online.setTotalAmount(new java.math.BigDecimal("80.00"));
+        when(orders.riderHistory(org.mockito.ArgumentMatchers.eq("ravi"), any())).thenReturn(
+                new org.springframework.data.domain.PageImpl<>(List.of(cash), org.springframework.data.domain.PageRequest.of(0, 1), 7));
+        when(orders.riderDeliveredSince(org.mockito.ArgumentMatchers.eq("ravi"), any())).thenReturn(List.of(cash, online));
+        TrackingService.RiderHistory h = tracking.riderHistory(RIDER, 0, 1);
+        assertThat(h.deliveredToday()).isEqualTo(2);
+        assertThat(h.cashToday()).isEqualByComparingTo("134");
+        assertThat(h.page().getTotalElements()).isEqualTo(7);
+        assertThatThrownBy(() -> tracking.riderHistory(CUSTOMER, 0, 10)).hasMessage("This is only for riders");
     }
 
     @Test

@@ -110,6 +110,25 @@ public class TrackingService {
                 .toList();
     }
 
+    /** One page of the rider's finished deliveries, with today's totals (India time). */
+    public record RiderHistory(com.gmart.dto.PageResponse<OrderDetail> page, int deliveredToday, java.math.BigDecimal cashToday) {
+    }
+
+    public RiderHistory riderHistory(CurrentUser me, int page, int size) {
+        if (!me.isRider()) {
+            throw new BusinessException("This is only for riders", 403);
+        }
+        var p = orders.riderHistory(me.username(), org.springframework.data.domain.PageRequest.of(
+                com.gmart.dto.PageResponse.clampPage(page), com.gmart.dto.PageResponse.clampSize(size)));
+        java.time.ZoneId india = java.time.ZoneId.of("Asia/Kolkata");
+        List<OrderDetail> today = orders.riderDeliveredSince(me.username(),
+                Date.from(java.time.LocalDate.now(india).atStartOfDay(india).toInstant()));
+        java.math.BigDecimal cash = today.stream().filter(o -> "cod".equalsIgnoreCase(o.getTrans()))
+                .map(OrderDetail::getTotalAmount).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+        return new RiderHistory(com.gmart.dto.PageResponse.of(p.getContent(), p.getNumber(), p.getSize(), p.getTotalElements()),
+                today.size(), cash);
+    }
+
     /** Rider hands the order over with the customer's code. Location sharing ends with it. */
     @Transactional(noRollbackFor = WrongDeliveryCodeException.class)
     public OrderDetail riderDelivered(CurrentUser me, Integer orderId, String code) {

@@ -47,6 +47,15 @@ public class OrderController {
         return ResponseEntity.ok(ApiResponse.success("Deliveries", trackingService.riderOrders(com.gmart.security.CurrentUser.of(authentication))));
     }
 
+    /** Rider: my finished deliveries, latest first. */
+    @GetMapping("/rider/history")
+    @PreAuthorize("hasAuthority('ROLE_RIDER')")
+    public ResponseEntity<ApiResponse<com.gmart.service.TrackingService.RiderHistory>> riderHistory(
+            Authentication authentication, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size) {
+        return ResponseEntity.ok(ApiResponse.success("Delivery history",
+                trackingService.riderHistory(com.gmart.security.CurrentUser.of(authentication), page, size)));
+    }
+
     /** Rider's phone: current position (every few seconds while out for delivery). */
     @PostMapping("/{orderId}/rider-location")
     @PreAuthorize("hasAuthority('ROLE_RIDER')")

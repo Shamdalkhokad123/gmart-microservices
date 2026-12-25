@@ -16,10 +16,11 @@ public class StoreClient {
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record StoreInfo(Integer id, String name, String status, boolean open, boolean acceptingOrders,
                             BigDecimal commissionPercent, String razorpayAccountId, Double latitude, Double longitude,
-                            Double deliveryRadiusKm, String ownerUsername, String openingTime, String closingTime) {
+                            Double deliveryRadiusKm, String ownerUsername, String openingTime, String closingTime,
+                            boolean ordersForLater) {
         public StoreInfo(Integer id, String name, String status, boolean open, boolean acceptingOrders,
                          BigDecimal commissionPercent, String razorpayAccountId, Double latitude, Double longitude) {
-            this(id, name, status, open, acceptingOrders, commissionPercent, razorpayAccountId, latitude, longitude, null, null, null, null);
+            this(id, name, status, open, acceptingOrders, commissionPercent, razorpayAccountId, latitude, longitude, null, null, null, null, false);
         }
     }
 
@@ -35,12 +36,19 @@ public class StoreClient {
         return http.get("/internal/stores/{id}", new ParameterizedTypeReference<StoreInfo>() {}, storeId);
     }
 
-    /** Throws a customer-facing 409 unless the store is approved and open. */
-    public StoreInfo requireAcceptingOrders(Integer storeId) {
+    /**
+     * Throws a customer-facing 409 unless the store is approved and open. Outside its opening hours it still
+     * takes orders with a delivery slot ({@code forLater}).
+     */
+    public StoreInfo requireAcceptingOrders(Integer storeId, boolean forLater) {
         if (storeId == null) {
             throw new BusinessException("Your cart has no store. Please add the items again.", 409);
         }
         StoreInfo s = get(storeId);
+        if (!s.acceptingOrders() && s.ordersForLater()) {
+            if (forLater) return s;
+            throw new BusinessException(s.name() + " is closed right now. Choose a delivery time to order for later.", 409);
+        }
         if (!s.acceptingOrders()) {
             throw new BusinessException(s.name() + (s.open() ? " isn't taking orders right now" : " is closed right now"), 409);
         }

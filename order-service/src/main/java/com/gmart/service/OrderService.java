@@ -92,7 +92,7 @@ public class OrderService {
     /** Price the cart exactly as checkout would, without reserving stock. Used to decide how much to charge online. */
     public BillDetails quote(String username, String couponCode, Instant slotStart) {
         List<CartItem> cart = loadCart(username);
-        com.gmart.client.StoreClient.StoreInfo store = storeClient.requireAcceptingOrders(cartStore(cart));
+        com.gmart.client.StoreClient.StoreInfo store = storeClient.requireAcceptingOrders(cartStore(cart), slotStart != null);
         chooseSlot(store, slotStart, false);
         Map<Integer, ProductInfo> products = byId(catalog.products(cart.stream().map(CartItem::getProductId).toList()));
         for (CartItem item : cart) {
@@ -142,7 +142,7 @@ public class OrderService {
             }
         }
         List<CartItem> cart = loadCart(username);
-        com.gmart.client.StoreClient.StoreInfo store = storeClient.requireAcceptingOrders(cartStore(cart));
+        com.gmart.client.StoreClient.StoreInfo store = storeClient.requireAcceptingOrders(cartStore(cart), request.getDeliverySlotStart() != null);
         DeliverySlots.Slot slot = chooseSlot(store, request.getDeliverySlotStart(), payment != null);
         List<StockLine> lines = toLines(cart);
 

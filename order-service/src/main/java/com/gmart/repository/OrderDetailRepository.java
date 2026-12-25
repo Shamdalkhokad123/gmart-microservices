@@ -28,6 +28,18 @@ public interface OrderDetailRepository extends JpaRepository<OrderDetail, Intege
 
     List<OrderDetail> findByRiderUsernameOrderByOrderDateDesc(String riderUsername);
 
+    /** A rider's finished deliveries, latest first. */
+    @Query("""
+            select o from OrderDetail o
+            where o.riderUsername = :rider and o.status in (com.gmart.entity.OrderStatus.DELIVERED, com.gmart.entity.OrderStatus.CANCELLED)
+            order by coalesce(o.deliveredAt, o.cancelledAt, o.orderDate) desc, o.orderId desc""")
+    Page<OrderDetail> riderHistory(@Param("rider") String rider, Pageable pageable);
+
+    @Query("""
+            select o from OrderDetail o
+            where o.riderUsername = :rider and o.status = com.gmart.entity.OrderStatus.DELIVERED and o.deliveredAt >= :since""")
+    List<OrderDetail> riderDeliveredSince(@Param("rider") String rider, @Param("since") java.util.Date since);
+
     List<OrderDetail> findByStatusIn(java.util.Collection<com.gmart.entity.OrderStatus> statuses);
 
     java.util.Optional<OrderDetail> findByRazorpayOrderId(String razorpayOrderId);

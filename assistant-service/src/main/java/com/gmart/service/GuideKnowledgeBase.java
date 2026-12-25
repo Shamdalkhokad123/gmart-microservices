@@ -29,7 +29,7 @@ public class GuideKnowledgeBase {
                             2. Browse products or filter by category/search, then click **Add** to put items in your cart.
                             3. Open the cart drawer (or `/cart`) to adjust quantities and apply an available **coupon**.
                             4. Click **Checkout** (`/checkout`), select or add a saved delivery address (you can pin it on the map).
-                            5. Choose a **delivery time**: as soon as possible, or a 2-hour slot today or tomorrow within the store's opening hours.
+                            5. Choose a **delivery time**: as soon as possible, or a 2-hour slot today or tomorrow within the store's opening hours. If the store is closed for the night you can still order for a slot after it opens.
                             6. Choose **Pay online (Razorpay)** (shown when the store has payouts enabled, or in dev mode) or **Cash on Delivery (COD)**.
                             7. Track live status and rider location on **My Orders** (`/orders`)."""),
 
@@ -111,7 +111,7 @@ public class GuideKnowledgeBase {
                     """
                             - **Earnings (`/store/earnings`, owner only):** View period item sales, coupon discounts, platform commission, fees, online Razorpay Route transfers, and COD settlements.
                             - **Razorpay Route payouts:** Online orders transfer your store's share (item sales after coupon, minus commission) automatically once your `acc_...` linked account is configured by the Super Admin. Until then, your store accepts COD only (in production).
-                            - **Open/Closed (`/store/settings`, owner only):** Toggle your store open or temporarily closed, and update contact details or your store map pin."""),
+                            - **Open/Closed (`/store/settings`, owner only):** Toggle your store open or temporarily closed (no orders at all), set daily hours (outside them customers can still order for a later delivery slot), and update contact details or your store map pin."""),
 
             new GuideEntry("rider-deliveries",
                     List.of(Roles.RIDER, Roles.STORE_OWNER, Roles.SUPER_ADMIN),

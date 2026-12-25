@@ -16,11 +16,11 @@ import java.math.BigDecimal;
 @RequestMapping("/internal/stores")
 public class InternalStoreController {
 
-    /** acceptingOrders = approved and open. */
+    /** acceptingOrders = approved and open; ordersForLater = approved and closed for now, but delivery slots can be ordered. */
     public record StoreInfo(Integer id, String name, String status, boolean open, boolean acceptingOrders,
                             BigDecimal commissionPercent, String razorpayAccountId, String ownerUsername,
                             Double latitude, Double longitude, Double deliveryRadiusKm,
-                            String openingTime, String closingTime) {
+                            String openingTime, String closingTime, boolean ordersForLater) {
     }
 
     private final StoreService service;
@@ -35,6 +35,6 @@ public class InternalStoreController {
         boolean openNow = s.isOpenNow();
         return ResponseEntity.ok(ApiResponse.success("Store", new StoreInfo(s.getId(), s.getName(), s.getStatus().name(),
                 openNow, s.isVisible() && openNow, s.getCommissionPercent(), s.getRazorpayAccountId(), s.getOwnerUsername(), s.getLatitude(), s.getLongitude(), s.getDeliveryRadiusKm(),
-                s.getOpeningTime(), s.getClosingTime())));
+                s.getOpeningTime(), s.getClosingTime(), s.isVisible() && s.isOrdersForLater())));
     }
 }
