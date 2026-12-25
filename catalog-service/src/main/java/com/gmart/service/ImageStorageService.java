@@ -7,10 +7,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -19,6 +17,7 @@ import java.util.regex.Pattern;
 /**
  * Stores and serves uploaded product images on disk with strict content validation
  * (magic-byte sniffing, size limit, random UUID filenames, and path-traversal guards).
+ * Large photos are made smaller first, see {@link ImageShrinker}.
  */
 @Service
 public class ImageStorageService {
@@ -48,26 +47,24 @@ public class ImageStorageService {
             throw new BusinessException("Image is too large (max 5 MB)", 413);
         }
 
-        byte[] header = new byte[12];
-        int read;
-        try (InputStream in = file.getInputStream()) {
-            read = in.readNBytes(header, 0, header.length);
+        byte[] uploaded;
+        try {
+            uploaded = file.getBytes();
         } catch (IOException e) {
             throw new BusinessException("Could not read the uploaded image");
         }
 
-        String ext = detectExtension(header, read);
+        String ext = detectExtension(uploaded, uploaded.length);
         if (ext == null) {
             throw new BusinessException("Only JPG, PNG, WebP, or GIF images are supported");
         }
 
-        String filename = UUID.randomUUID() + "." + ext;
+        ImageShrinker.Result image = ImageShrinker.shrink(uploaded, ext);
+        String filename = UUID.randomUUID() + "." + image.ext();
         Path target = resolveSafe(filename);
         try {
             Files.createDirectories(productImagesDir);
-            try (InputStream in = file.getInputStream()) {
-                Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
-            }
+            Files.write(target, image.bytes());
         } catch (IOException e) {
             throw new BusinessException("Could not save the uploaded image", 500);
         }
