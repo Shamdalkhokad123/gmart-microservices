@@ -38,6 +38,7 @@ public class OrderStatusService {
     private final CartItemRepository cartItemRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final int rideMinutes;
+    private final java.security.SecureRandom random = new java.security.SecureRandom();
     private com.gmart.client.UserClient users;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -71,6 +72,16 @@ public class OrderStatusService {
     @Transactional
     public OrderDetail advance(com.gmart.security.CurrentUser me, Integer orderId, OrderStatus next, String riderName,
                                String riderPhone, String riderUsername) {
+        return advance(me, orderId, next, riderName, riderPhone, riderUsername, null);
+    }
+
+    /**
+     * As above; when marking delivered, {@code deliveryCode} is the customer's code. The store may leave it
+     * out (the customer's phone is off, or the rider has no account), which is recorded on the order.
+     */
+    @Transactional
+    public OrderDetail advance(com.gmart.security.CurrentUser me, Integer orderId, OrderStatus next, String riderName,
+                               String riderPhone, String riderUsername, String deliveryCode) {
         orderRepository.lockForUpdate(orderId);
         OrderDetail order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new BusinessException("Order not found", 404));
@@ -96,6 +107,16 @@ public class OrderStatusService {
             order.setRiderUsername(rider.username());
             riderName = rider.fullName();
             riderPhone = rider.mobileNo();
+        }
+        if (me != null && next == OrderStatus.DELIVERED && order.isDeliveryCodeRequired() && !isDeliveryFailed(order)) {
+            boolean given = !isBlank(deliveryCode);
+            if (given && !deliveryCode.trim().equals(order.getDeliveryCode())) {
+                throw new BusinessException("That delivery code isn't right. Check it with the customer.");
+            }
+            order.setDeliveredWithCode(given);
+            if (!given) {
+                log.info("Order {} marked delivered without the customer's code by {}", orderId, me.username());
+            }
         }
         return doAdvance(order, next, riderName, riderPhone);
     }
@@ -136,6 +157,8 @@ public class OrderStatusService {
                 order.setOutForDeliveryAt(now);
                 order.setDeliveryFailedReason(null);
                 order.setDeliveryFailedAt(null);
+                order.setDeliveryCode(String.format("%04d", random.nextInt(10_000)));
+                order.setDeliveryCodeAttempts(0);
                 // The rider starts at the store until their phone reports a position
                 if (order.getStoreLat() != null) {
                     order.setRiderLat(order.getStoreLat());
@@ -146,6 +169,7 @@ public class OrderStatusService {
             }
             case DELIVERED -> {
                 order.setDeliveredAt(now);
+                order.setDeliveryCode(null);
                 // Location sharing ends with the delivery
                 order.setRiderLat(null);
                 order.setRiderLng(null);
@@ -184,7 +208,8 @@ public class OrderStatusService {
             case OUT_FOR_DELIVERY -> {
                 users.notify(order.getUsername(), "ORDER", "Order " + id + " out for delivery",
                         (order.getDeliveryPartnerName() != null ? order.getDeliveryPartnerName() : "A rider")
-                                + " is on the way with your order.", link);
+                                + " is on the way with your order. Your delivery code is " + order.getDeliveryCode()
+                                + ". Share it only when you have your order.", link);
                 if (order.getRiderUsername() != null && !order.getRiderUsername().isBlank()) {
                     users.notify(order.getRiderUsername(), "ORDER", "New delivery assigned: " + id,
                             "Deliver to: " + (order.getShippingAddr() != null ? order.getShippingAddr() : "Customer address"), "/rider");

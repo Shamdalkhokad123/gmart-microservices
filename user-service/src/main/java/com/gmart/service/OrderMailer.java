@@ -30,7 +30,8 @@ public class OrderMailer {
     public record OrderEmail(Event event, String username, Integer orderId, String storeName, List<Item> items,
                              BigDecimal itemTotal, BigDecimal discount, String couponCode, BigDecimal deliveryFee,
                              BigDecimal handlingFee, BigDecimal total, boolean cashOnDelivery, boolean refunded,
-                             boolean cancelledByStore, String address, String riderName, Long expectedAt) {
+                             boolean cancelledByStore, String address, String riderName, Long expectedAt,
+                             String deliveryCode) {
     }
 
     private record Text(String subject, String headline, String message, String button, String note) {
@@ -85,13 +86,16 @@ public class OrderMailer {
     private Text text(OrderEmail o) {
         String id = "#" + o.orderId();
         String by = o.expectedAt() == null ? "" : " Expected by " + time.format(Instant.ofEpochMilli(o.expectedAt())) + ".";
+        String code = o.deliveryCode() == null || o.deliveryCode().isBlank() ? null : "Your delivery code is " + o.deliveryCode()
+                + ". Share it with your delivery partner only when you have your order.";
         String cash = o.cashOnDelivery() ? "Please keep " + rupees(o.total()) + " ready to pay on delivery." : null;
         return switch (o.event()) {
             case PLACED -> new Text("We've got your order " + id, "Thanks for your order!",
                     "We've sent it to " + store(o) + "." + by, "Track your order", cash);
             case OUT_FOR_DELIVERY -> new Text("Your order " + id + " is on the way", "Your order is on the way",
                     (o.riderName() == null || o.riderName().isBlank() ? "Your delivery partner" : o.riderName())
-                            + " is bringing your order." + by, "Track live", cash);
+                            + " is bringing your order." + by, "Track live",
+                    code == null ? cash : cash == null ? code : code + " " + cash);
             case DELIVERED -> new Text("Your order " + id + " was delivered", "Delivered. Enjoy!",
                     "Your order from " + store(o) + " has been delivered. How did we do?", "Rate your order",
                     "Something missing or damaged? Open your order and tell us, and the store will look into it.");

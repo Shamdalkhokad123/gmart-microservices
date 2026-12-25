@@ -87,7 +87,8 @@ Generate secrets with, for example, `openssl rand -hex 32`.
 
 In production orders do **not** move by themselves: staff confirm, pack, send out (with the
 delivery partner's name and phone) and mark delivered from **Admin → Orders**
-(`PUT /api/orders/{id}/status`). The dev profile keeps a simulated store and rider for testing
+(`PUT /api/orders/{id}/status`). Riders with an account need the 4-digit code shown to the
+customer to complete a delivery; the store can do it without the code, which is recorded. The dev profile keeps a simulated store and rider for testing
 (`gmart.fulfilment.simulate=true`).
 
 The full launch checklist (Razorpay activation, hosting, legal pages) is

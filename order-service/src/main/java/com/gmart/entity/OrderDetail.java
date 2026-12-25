@@ -129,6 +129,29 @@ public class OrderDetail {
     @Column(name = "delivery_failed_at")
     private Date deliveryFailedAt;
 
+    /**
+     * Code the customer gives the rider at the door; new each time the order is sent out. Never part of
+     * the order's JSON, which stores and riders can read: only the customer gets it, from the tracking data.
+     */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(length = 4)
+    private String deliveryCode;
+    /** Wrong codes entered by the rider since the order was sent out. */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(nullable = false)
+    private int deliveryCodeAttempts;
+    /** Whether the customer's code was given on delivery (null: not delivered, or delivered without needing one). */
+    private Boolean deliveredWithCode;
+
+    public String getDeliveryCode() { return deliveryCode; }
+    public void setDeliveryCode(String deliveryCode) { this.deliveryCode = deliveryCode; }
+    public int getDeliveryCodeAttempts() { return deliveryCodeAttempts; }
+    public void setDeliveryCodeAttempts(int deliveryCodeAttempts) { this.deliveryCodeAttempts = deliveryCodeAttempts; }
+    public Boolean getDeliveredWithCode() { return deliveredWithCode; }
+    public void setDeliveredWithCode(Boolean deliveredWithCode) { this.deliveredWithCode = deliveredWithCode; }
+    /** Tells the rider's page to ask for the code (orders sent out before codes existed have none). */
+    public boolean isDeliveryCodeRequired() { return deliveryCode != null && status == OrderStatus.OUT_FOR_DELIVERY; }
+
     /** Line items, filled in when a single order is fetched. */
     @Transient
     private List<CartItem> items = new ArrayList<>();

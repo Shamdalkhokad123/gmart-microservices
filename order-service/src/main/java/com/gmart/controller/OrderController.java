@@ -51,11 +51,16 @@ public class OrderController {
                 com.gmart.security.CurrentUser.of(authentication), orderId, location.lat(), location.lng())));
     }
 
-    /** Rider hands the order over. */
+    public record Handover(String code) {
+    }
+
+    /** Rider hands the order over; the customer tells them the delivery code. */
     @PostMapping("/{orderId}/delivered")
     @PreAuthorize("hasAuthority('ROLE_RIDER')")
-    public ResponseEntity<ApiResponse<OrderDetail>> riderDelivered(Authentication authentication, @PathVariable Integer orderId) {
-        return ResponseEntity.ok(ApiResponse.success("Delivered", trackingService.riderDelivered(com.gmart.security.CurrentUser.of(authentication), orderId)));
+    public ResponseEntity<ApiResponse<OrderDetail>> riderDelivered(Authentication authentication, @PathVariable Integer orderId,
+                                                                   @RequestBody(required = false) Handover body) {
+        return ResponseEntity.ok(ApiResponse.success("Delivered", trackingService.riderDelivered(
+                com.gmart.security.CurrentUser.of(authentication), orderId, body == null ? null : body.code())));
     }
 
     public record FailedDelivery(String reason) {
@@ -81,7 +86,7 @@ public class OrderController {
 
     /** Body for moving an order to its next fulfilment step (store staff). */
     public record StatusUpdate(com.gmart.entity.OrderStatus status, String deliveryPartnerName, String deliveryPartnerPhone,
-                               String riderUsername) {
+                               String riderUsername, String deliveryCode) {
     }
 
     public record Location(Double lat, Double lng) {
@@ -99,7 +104,8 @@ public class OrderController {
         }
         try {
             OrderDetail order = statusService.advance(com.gmart.security.CurrentUser.of(authentication), orderId,
-                    update.status(), update.deliveryPartnerName(), update.deliveryPartnerPhone(), update.riderUsername());
+                    update.status(), update.deliveryPartnerName(), update.deliveryPartnerPhone(), update.riderUsername(),
+                    update.deliveryCode());
             return ResponseEntity.ok(ApiResponse.success("Order updated", order));
         } catch (com.gmart.web.BusinessException e) {
             return ResponseEntity.status(e.getStatus()).body(ApiResponse.error(e.getMessage()));

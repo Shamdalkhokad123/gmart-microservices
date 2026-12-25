@@ -9,7 +9,8 @@ import java.util.List;
 public record OrderEmail(Event event, String username, Integer orderId, String storeName, List<Item> items,
                          BigDecimal itemTotal, BigDecimal discount, String couponCode, BigDecimal deliveryFee,
                          BigDecimal handlingFee, BigDecimal total, boolean cashOnDelivery, boolean refunded,
-                         boolean cancelledByStore, String address, String riderName, Long expectedAt) {
+                         boolean cancelledByStore, String address, String riderName, Long expectedAt,
+                         String deliveryCode) {
 
     public enum Event { PLACED, OUT_FOR_DELIVERY, DELIVERED, CANCELLED, REFUNDED }
 
@@ -23,7 +24,7 @@ public record OrderEmail(Event event, String username, Integer orderId, String s
         return new OrderEmail(Event.REFUNDED, o.getUsername(), o.getOrderId(), o.getStoreName(),
                 r.getItems().stream().map(i -> new Item(i.getProductName(), i.getUnit(), i.getQuantity(), i.getPrice())).toList(),
                 gross, gross.subtract(r.getAmount()), o.getCouponCode(), null, null, r.getAmount(),
-                r.getMethod() == com.gmart.entity.OrderRefund.Method.CASH, true, false, o.getShippingAddr(), null, null);
+                r.getMethod() == com.gmart.entity.OrderRefund.Method.CASH, true, false, o.getShippingAddr(), null, null, null);
     }
 
     /** The order must have its items loaded. */
@@ -33,6 +34,7 @@ public record OrderEmail(Event event, String username, Integer orderId, String s
                 o.getItemTotal(), o.getDiscount(), o.getCouponCode(), o.getDeliveryFee(), o.getHandlingFee(), o.getTotalAmount(),
                 "cod".equalsIgnoreCase(o.getTrans()), "REFUNDED".equals(o.getPaymentStatus()), cancelledByStore,
                 o.getShippingAddr(), o.getDeliveryPartnerName(),
-                o.getEstimatedDeliveryAt() == null ? null : o.getEstimatedDeliveryAt().getTime());
+                o.getEstimatedDeliveryAt() == null ? null : o.getEstimatedDeliveryAt().getTime(),
+                event == Event.OUT_FOR_DELIVERY ? o.getDeliveryCode() : null);
     }
 }

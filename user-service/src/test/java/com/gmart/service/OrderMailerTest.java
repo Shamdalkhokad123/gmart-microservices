@@ -50,7 +50,8 @@ class OrderMailerTest {
         return new OrderEmail(event, "asha", 7, "Fresh & Co", List.of(new Item(item, "1 kg", 2, new BigDecimal("74.50"))),
                 new BigDecimal("149.00"), new BigDecimal("20.00"), "SAVE20", BigDecimal.ZERO, new BigDecimal("5.00"),
                 new BigDecimal("134.00"), cod, refunded, byStore, "12 MG Road", "Ravi",
-                Instant.parse("2026-12-25T15:00:00Z").toEpochMilli());
+                Instant.parse("2026-12-25T15:00:00Z").toEpochMilli(),
+                event == Event.OUT_FOR_DELIVERY ? "0427" : null);
     }
 
     private MimeMessage sent(OrderEmail o) throws Exception {
@@ -74,7 +75,9 @@ class OrderMailerTest {
     @Test
     void onTheWayNamesTheRider() throws Exception {
         MimeMessage m = sent(order(Event.OUT_FOR_DELIVERY, false, false, false, "Rice"));
-        assertThat(part(m, "text/plain")).contains("Ravi is bringing your order", "Paid online").doesNotContain("Please keep");
+        assertThat(part(m, "text/plain")).contains("Ravi is bringing your order", "Paid online", "Your delivery code is 0427")
+                .doesNotContain("Please keep");
+        assertThat(part(m, "text/html")).contains("Your delivery code is 0427");
     }
 
     @Test

@@ -24,11 +24,17 @@ public class TrackingService {
 
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(TrackingService.class);
 
-    /** What the order page needs to draw the map. Rider fields are null unless out for delivery. */
+    /** Wrong codes a rider may enter before only the store can mark the order delivered. */
+    static final int MAX_CODE_ATTEMPTS = 5;
+
+    /**
+     * What the order page needs to draw the map. Rider fields are null unless out for delivery;
+     * {@code deliveryCode} is only ever filled in for the customer who placed the order.
+     */
     public record Tracking(Integer orderId, String status, Double storeLat, Double storeLng,
                            Double deliveryLat, Double deliveryLng, String riderName, String riderPhone,
                            Double riderLat, Double riderLng, Date riderLocationAt,
-                           Double remainingKm, Integer etaMinutes) {
+                           Double remainingKm, Integer etaMinutes, String deliveryCode) {
     }
 
     private final OrderDetailRepository orders;
@@ -70,7 +76,7 @@ public class TrackingService {
                 o.getStoreLat(), o.getStoreLng(), o.getDeliveryLat(), o.getDeliveryLng(),
                 live ? o.getDeliveryPartnerName() : null, live ? o.getDeliveryPartnerPhone() : null,
                 live ? o.getRiderLat() : null, live ? o.getRiderLng() : null, live ? o.getRiderLocationAt() : null,
-                km, eta);
+                km, eta, live && o.getUsername().equals(me.username()) ? o.getDeliveryCode() : null);
     }
 
     /** Rider's phone: current position, only for their own order while it's out for delivery. */
@@ -104,15 +110,37 @@ public class TrackingService {
                 .toList();
     }
 
-    /** Rider hands the order over. Location sharing ends with it. */
-    @Transactional
-    public OrderDetail riderDelivered(CurrentUser me, Integer orderId) {
+    /** Rider hands the order over with the customer's code. Location sharing ends with it. */
+    @Transactional(noRollbackFor = WrongDeliveryCodeException.class)
+    public OrderDetail riderDelivered(CurrentUser me, Integer orderId, String code) {
         OrderDetail o = lockAndLoad(orderId);
         requireAssignedRider(me, o);
+        if (o.isDeliveryCodeRequired()) {
+            checkCode(o, code);
+            o.setDeliveredWithCode(true);
+        }
         o.setDeliveryFailedReason(null);
         o.setDeliveryFailedAt(null);
         orders.save(o);
         return statusService.advance(null, orderId, OrderStatus.DELIVERED, null, null);
+    }
+
+    /** Four digits are easy to guess, so only a few tries are allowed. */
+    private void checkCode(OrderDetail o, String code) {
+        String locked = "Too many wrong codes. Ask the store to mark order #" + o.getOrderId() + " delivered.";
+        if (o.getDeliveryCodeAttempts() >= MAX_CODE_ATTEMPTS) {
+            throw new BusinessException(locked, 409);
+        }
+        if (code == null || !code.trim().matches("[0-9]{4}")) {
+            throw new BusinessException("Enter the customer's 4-digit delivery code");
+        }
+        if (!code.trim().equals(o.getDeliveryCode())) {
+            o.setDeliveryCodeAttempts(o.getDeliveryCodeAttempts() + 1);
+            orders.save(o);
+            int left = MAX_CODE_ATTEMPTS - o.getDeliveryCodeAttempts();
+            throw left == 0 ? new WrongDeliveryCodeException(locked, 409)
+                    : new WrongDeliveryCodeException("That code isn't right. " + left + (left == 1 ? " try" : " tries") + " left.", 400);
+        }
     }
 
     /** Rider reports a failed delivery attempt with a structured reason . The order stays out for

@@ -60,7 +60,8 @@ public class GuideKnowledgeBase {
                     """
                             1. Open **My Orders** (`/orders`) and click your active order.
                             2. The order page displays status progress: `PLACED` → `CONFIRMED` → `PACKED` → `OUT_FOR_DELIVERY` → `DELIVERED`.
-                            3. Once a rider is assigned and out for delivery, you'll see the delivery partner's name, phone, and live map pin (updated as the rider reports GPS location)."""),
+                            3. Once a rider is assigned and out for delivery, you'll see the delivery partner's name, phone, and live map pin (updated as the rider reports GPS location).
+                            4. The page also shows your 4-digit **delivery code**. Tell it to the rider only when you have your order; they need it to complete the delivery."""),
 
             new GuideEntry("sell-on-gmart",
                     List.of(Roles.CUSTOMER, Roles.STORE_OWNER, Roles.SUPER_ADMIN),
@@ -91,7 +92,7 @@ public class GuideKnowledgeBase {
                             2. Click **Confirm** on each newly `PLACED` order.
                             3. When packed and ready, click **Mark packed**.
                             4. Click **Send out**, select a registered rider (for live GPS tracking) or enter a delivery partner's name and phone.
-                            5. Click **Delivered** once handed over (for COD orders, this records cash collected)."""),
+                            5. Riders with an account complete the delivery themselves with the customer's 4-digit code. Otherwise click **Delivered** once handed over (for COD orders, this records cash collected). You can leave the code empty if the customer can't give it; the order is then marked "Without code"."""),
 
             new GuideEntry("store-staff",
                     List.of(Roles.STORE_OWNER, Roles.SUPER_ADMIN),
@@ -118,7 +119,7 @@ public class GuideKnowledgeBase {
                     """
                             1. Open **My deliveries** (`/rider`). You only see orders assigned to your rider account.
                             2. While an order is `OUT_FOR_DELIVERY`, keep the page open to send GPS location updates (sent to `/api/orders/{id}/rider-location` so the customer map stays live).
-                            3. Tap **Delivered** when you hand the order over.
+                            3. Tap **Delivered** when you hand the order over and enter the customer's 4-digit delivery code. After 5 wrong codes only the store can mark the order delivered.
                             - *Note:* Dedicated **failed-delivery reporting** and **rider online/offline availability toggles** are not yet implemented in GMart — if a delivery fails today, contact your store owner/staff so they can handle the order."""),
 
             new GuideEntry("admin-stores",
