@@ -107,6 +107,16 @@ public class StockService {
         return true;
     }
 
+    /** The store found none left on the shelf, whatever the recorded stock says. */
+    @Transactional
+    public void soldOut(Integer productId) {
+        productRepository.lockById(productId).ifPresent(p -> {
+            boolean wasAvailable = p.getStock() == null || p.getStock() > 0;
+            p.setStock(0);
+            evictAfterStockChange(Set.of(productId), wasAvailable);
+        });
+    }
+
     private void evictAfterStockChange(Set<Integer> productIds, boolean availabilityChanged) {
         Cache byId = cacheManager.getCache(CacheConfig.PRODUCT_BY_ID);
         if (byId != null) {

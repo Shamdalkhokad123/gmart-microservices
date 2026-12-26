@@ -58,6 +58,14 @@ class StockServiceTest {
     }
 
     @Test
+    void soldOutLeavesNothingToOrder() {
+        stock.soldOut(apples.getProductId());
+        assertThat(stockOf(apples)).isZero();
+        assertThatThrownBy(() -> stock.reserve(List.of(new StockLine(apples.getProductId(), "Apples", 1))))
+                .hasMessage("Apples just went out of stock");
+    }
+
+    @Test
     void reservesNothingWhenAnyLineIsShort() {
         assertThatThrownBy(() -> stock.reserve(List.of(
                 new StockLine(apples.getProductId(), "Apples", 3),

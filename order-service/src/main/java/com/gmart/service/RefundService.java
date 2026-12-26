@@ -6,6 +6,7 @@ import com.gmart.client.UserClient;
 import com.gmart.entity.CartItem;
 import com.gmart.entity.OrderDetail;
 import com.gmart.entity.OrderRefund;
+import com.gmart.entity.OrderRefund.Kind;
 import com.gmart.entity.OrderRefund.Method;
 import com.gmart.entity.OrderRefund.Status;
 import com.gmart.entity.OrderRefundItem;
@@ -38,7 +39,8 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Refunds single items of a delivered order. The customer gets back what those items cost after
+ * Refunds single items of a delivered order, and the difference when the store changes an order while packing.
+ * For delivered orders: The customer gets back what those items cost after
  * their share of the coupon; delivery and handling fees are kept.
  * <p>
  * A refund is saved as PENDING first, then sent to Razorpay, then marked DONE. If anything fails in
@@ -62,7 +64,7 @@ public class RefundService {
     }
 
     /** The last three fields are for the store only (null for customers). */
-    public record RefundView(Long id, BigDecimal amount, Method method, Status status, String reason, Date createdAt,
+    public record RefundView(Long id, OrderRefund.Kind kind, BigDecimal amount, Method method, Status status, String reason, Date createdAt,
                              Date completedAt, List<RefundItemView> items, String refundedBy, Boolean reversalPending,
                              String lastError) {
     }
@@ -113,8 +115,8 @@ public class RefundService {
         if (!team && !me.username().equals(order.getUsername())) {
             throw new BusinessException("Order not found", 404);
         }
-        List<OrderRefund> done = refunds.findByOrderIdOrderByIdAsc(orderId);
-        Map<Integer, Integer> refunded = refundedQuantities(done);
+        List<OrderRefund> done = refunds.findByOrderIdOrderByIdAsc(orderId).stream().filter(r -> r.getKind() != Kind.CANCELLED).toList();
+        Map<Integer, Integer> refunded = refundedQuantities(ofKind(done, Kind.DELIVERED));
         List<RefundableLine> lines = cartItems.findByOrderId(orderId).stream()
                 .map(i -> new RefundableLine(i.getCartItemId(), i.getProductName(), i.getUnit(), i.getPrice(), i.getQuantity(),
                         refunded.getOrDefault(i.getCartItemId(), 0))).toList();
@@ -166,6 +168,72 @@ public class RefundService {
             return refunds.save(r).getId();
         });
         return view(process(id), true);
+    }
+
+    /**
+     * Records the refund for an item changed while packing. Call it under the order lock, before the bill is
+     * changed; then call {@link #finish} after the commit. {@code newNet}: what the customer pays for the items now.
+     */
+    Long savePackingRefund(OrderDetail order, CartItem line, int quantity, BigDecimal amount, BigDecimal newNet, String by) {
+        OrderRefund r = partOf(order, Kind.PACKING, amount, unsoldShare(order, newNet), by);
+        r.setReason("Not available");
+        r.setItems(new ArrayList<>(List.of(new OrderRefundItem(line, quantity, amount))));
+        return refunds.save(r).getId();
+    }
+
+    OrderRefund finish(Long id) {
+        return process(id);
+    }
+
+    /**
+     * Refunds what is left of an online order that was changed while packing and is now cancelled, and returns the
+     * Razorpay refund id. Call it under the order lock. Throws if the customer can't be refunded.
+     */
+    String refundRest(OrderDetail order, String by) {
+        BigDecimal amount = order.getTotalAmount();
+        OrderRefund r = partOf(order, Kind.CANCELLED, amount, unsoldShare(order, BigDecimal.ZERO), by);
+        r.setRefundKey("cancel-" + order.getRazorpayPaymentId()); // the same if the cancellation has to be repeated
+        PaymentClient.PartRefund result = payments.refundPart(order.getRazorpayPaymentId(), OrderService.toPaise(amount),
+                OrderService.toPaise(r.getStoreReversal()), r.getRefundKey());
+        if (result.reversalPending()) {
+            // The customer is paid; the scheduled job goes on trying to take back the store's share
+            r.setStatus(Status.DONE);
+            r.setCompletedAt(new Date());
+            r.setRazorpayRefundId(result.refundId());
+            refunds.save(r);
+        }
+        return result.refundId();
+    }
+
+    private OrderRefund partOf(OrderDetail order, Kind kind, BigDecimal amount, BigDecimal storeReversal, String by) {
+        OrderRefund r = new OrderRefund();
+        r.setKind(kind);
+        r.setOrderId(order.getOrderId());
+        r.setStoreId(order.getStoreId());
+        r.setRequestId(UUID.randomUUID().toString());
+        r.setRefundKey(UUID.randomUUID().toString());
+        r.setMethod(Method.ONLINE);
+        r.setStatus(Status.PENDING);
+        r.setAmount(amount);
+        r.setStoreReversal(storeReversal);
+        r.setReversalPending(storeReversal.signum() > 0);
+        r.setRefundedBy(by);
+        r.setNextAttemptAt(new Date(System.currentTimeMillis() + 120_000));
+        return r;
+    }
+
+    /** How much of the store's transfer to take back when the items come to {@code newNet} instead of the current amount. */
+    private BigDecimal unsoldShare(OrderDetail order, BigDecimal newNet) {
+        List<OrderRefund> previous = ofKind(refunds.findByOrderIdOrderByIdAsc(order.getOrderId()), Kind.PACKING);
+        BigDecimal paidAtFirst = EarningsService.itemsNet(order).add(sum(previous, OrderRefund::getAmount));
+        BigDecimal share = EarningsService.storeShare(paidAtFirst, order.getCommissionPercent())
+                .subtract(EarningsService.storeShare(newNet, order.getCommissionPercent()))
+                .subtract(sum(previous, OrderRefund::getStoreReversal));
+        return share.compareTo(MIN_ONLINE) < 0 ? BigDecimal.ZERO : share;
+    }
+
+    private static List<OrderRefund> ofKind(List<OrderRefund> refunds, Kind kind) {
+        return refunds.stream().filter(r -> r.getKind() == kind).toList();
     }
 
     /** Store owner: try a waiting refund again now. */
@@ -223,12 +291,16 @@ public class RefundService {
                 r.setStatus(Status.DONE);
                 r.setCompletedAt(new Date());
                 r.setRazorpayRefundId(result == null ? null : result.refundId());
-                order.setRefundedAmount(nz(order.getRefundedAmount()).add(r.getAmount()));
-                justPaid[0] = true;
+                if (r.getKind() == Kind.DELIVERED) {
+                    order.setRefundedAmount(nz(order.getRefundedAmount()).add(r.getAmount()));
+                    justPaid[0] = true; // for a change while packing, the customer is told about the change itself
+                }
             }
             if (result != null && !result.reversalPending() && r.isReversalPending()) {
                 r.setReversalPending(false);
-                order.setRefundReversedAmount(nz(order.getRefundReversedAmount()).add(r.getStoreReversal()));
+                if (r.getKind() == Kind.DELIVERED) {
+                    order.setRefundReversedAmount(nz(order.getRefundReversedAmount()).add(r.getStoreReversal()));
+                }
             }
             if (r.isOpen()) {
                 r.setAttempts(r.getAttempts() + 1);
@@ -292,7 +364,7 @@ public class RefundService {
         if (wanted.isEmpty()) {
             throw new BusinessException("Choose at least one item to refund");
         }
-        List<OrderRefund> previous = refunds.findByOrderIdOrderByIdAsc(order.getOrderId());
+        List<OrderRefund> previous = ofKind(refunds.findByOrderIdOrderByIdAsc(order.getOrderId()), Kind.DELIVERED);
         Map<Integer, Integer> refunded = refundedQuantities(previous);
         BigDecimal allItems = BigDecimal.ZERO, grossSoFar = BigDecimal.ZERO;
         Map<Integer, CartItem> lines = new HashMap<>();
@@ -351,7 +423,7 @@ public class RefundService {
     }
 
     private static RefundView view(OrderRefund r, boolean team) {
-        return new RefundView(r.getId(), r.getAmount(), r.getMethod(), r.getStatus(), r.getReason(), r.getCreatedAt(), r.getCompletedAt(),
+        return new RefundView(r.getId(), r.getKind(), r.getAmount(), r.getMethod(), r.getStatus(), r.getReason(), r.getCreatedAt(), r.getCompletedAt(),
                 r.getItems().stream().map(i -> new RefundItemView(i.getProductName(), i.getUnit(), i.getQuantity(), i.getAmount())).toList(),
                 team ? r.getRefundedBy() : null, team ? r.isReversalPending() : null, team ? r.getLastError() : null);
     }

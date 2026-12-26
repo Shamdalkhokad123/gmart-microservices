@@ -55,7 +55,8 @@ class OrderMailerTest {
                 new BigDecimal("149.00"), new BigDecimal("20.00"), "SAVE20", BigDecimal.ZERO, new BigDecimal("5.00"),
                 new BigDecimal("134.00"), cod, refunded, byStore, "12 MG Road", "Ravi",
                 Instant.parse("2026-12-25T15:00:00Z").toEpochMilli(),
-                event == Event.OUT_FOR_DELIVERY ? "0427" : null, slot);
+                event == Event.OUT_FOR_DELIVERY ? "0427" : null, slot,
+                event == Event.CHANGED ? "Milk × 1 isn't available. The store took it off your order." : null);
     }
 
     private MimeMessage sent(OrderEmail o) throws Exception {
@@ -109,6 +110,13 @@ class OrderMailerTest {
         assertThat(m.getSubject()).isEqualTo("\u20B9134 refunded for your order #7");
         assertThat(part(m, "text/plain")).contains("Fresh & Co refunded \u20B9134", "Rice", "original payment method", "Refunded: \u20B9134")
                 .doesNotContain("Delivery:", "Handling:", "Paid online");
+    }
+
+    @Test
+    void changedOrderSaysWhatHappenedAndShowsTheNewBill() throws Exception {
+        MimeMessage m = sent(order(Event.CHANGED, true, false, false, "Rice"));
+        assertThat(m.getSubject()).isEqualTo("A change to your order #7");
+        assertThat(part(m, "text/plain")).contains("Milk × 1 isn't available", "Rice", "To pay in cash: \u20B9134", "cancel the order for free");
     }
 
     @Test

@@ -53,6 +53,11 @@ public class CatalogClient {
         return http.post("/internal/stock/reserve", lines, PRODUCTS);
     }
 
+    /** The store found none left: the shop shows it as out of stock until the store updates it. */
+    public void soldOut(Integer productId) {
+        http.post("/internal/stock/sold-out", java.util.Map.of("productId", productId), new ParameterizedTypeReference<Void>() {});
+    }
+
     /**
      * Gives stock back. Throws if catalog-service can't be reached; callers go through
      * StockReleaseService, which retries. Safe to repeat with the same {@code releaseId}.

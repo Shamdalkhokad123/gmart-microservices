@@ -129,6 +129,12 @@ public class OrderDetail {
     public Date getDeliverySlotEnd() { return deliverySlotEnd; }
     public void setDeliverySlotEnd(Date deliverySlotEnd) { this.deliverySlotEnd = deliverySlotEnd; }
 
+    /** Last time the store took off or replaced an item while packing (null: never). */
+    @Temporal(TemporalType.TIMESTAMP) private Date itemsChangedAt;
+
+    public Date getItemsChangedAt() { return itemsChangedAt; }
+    public void setItemsChangedAt(Date itemsChangedAt) { this.itemsChangedAt = itemsChangedAt; }
+
     private String deliveryPartnerName;
     private String deliveryPartnerPhone;
 
@@ -164,6 +170,9 @@ public class OrderDetail {
     /** Line items, filled in when a single order is fetched. */
     @Transient
     private List<CartItem> items = new ArrayList<>();
+    /** What the store changed while packing, filled in when a single order is fetched. */
+    @Transient
+    private List<ItemChange> changes = new ArrayList<>();
 
     public OrderDetail() {
     }
@@ -226,6 +235,8 @@ public class OrderDetail {
     public void setDeliveryFailedReason(String deliveryFailedReason) { this.deliveryFailedReason = deliveryFailedReason; }
     public Date getDeliveryFailedAt() { return deliveryFailedAt; }
     public void setDeliveryFailedAt(Date deliveryFailedAt) { this.deliveryFailedAt = deliveryFailedAt; }
+    public List<ItemChange> getChanges() { return changes; }
+    public void setChanges(List<ItemChange> changes) { this.changes = changes; }
     public List<CartItem> getItems() { return items; }
     public void setItems(List<CartItem> items) { this.items = items; }
 }

@@ -42,6 +42,16 @@ public class InternalCatalogController {
         }
     }
 
+    public record SoldOut(Integer productId) {
+    }
+
+    /** order-service: the store found an item missing while packing. */
+    @PostMapping("/stock/sold-out")
+    public ResponseEntity<ApiResponse<Void>> soldOut(@RequestBody SoldOut body) {
+        stockService.soldOut(body.productId());
+        return ResponseEntity.ok(ApiResponse.success("Marked as out of stock"));
+    }
+
     public record StoreSync(String name, boolean active) {
     }
 

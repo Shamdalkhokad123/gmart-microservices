@@ -54,6 +54,14 @@ public class OrderService {
     void setUserClient(com.gmart.client.UserClient userClient) {
         this.userClient = userClient;
     }
+    private RefundService refunds;
+    private com.gmart.repository.ItemChangeRepository itemChanges;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setItemChanges(RefundService refunds, com.gmart.repository.ItemChangeRepository itemChanges) {
+        this.refunds = refunds;
+        this.itemChanges = itemChanges;
+    }
     private final TransactionTemplate tx;
     private final int promisedMinutes;
     private final StockReleaseService stockReleases;
@@ -172,10 +180,6 @@ public class OrderService {
             throw new BusinessException("Your cart changed after the payment was started");
         }
 
-        String itemsSummary = cartItems.stream()
-                .map(i -> i.getProductName() + " x" + i.getQuantity())
-                .collect(Collectors.joining(", "));
-
         Date now = new Date();
         OrderDetail order = new OrderDetail();
         order.setUsername(username);
@@ -206,7 +210,7 @@ public class OrderService {
         order.setCouponCode(bill.getCouponCode());
         order.setTotalAmount(bill.getToPay());
         order.setCartItemId(cartItems.get(0).getCartItemId());
-        order.setItemsSummary(itemsSummary.length() > 1990 ? itemsSummary.substring(0, 1990) + "…" : itemsSummary);
+        order.setItemsSummary(summary(cartItems));
         order.setStatus(OrderStatus.PLACED);
         if (slot == null) {
             order.setEstimatedDeliveryAt(new Date(now.getTime() + promisedMinutes * 60_000L));
@@ -326,7 +330,9 @@ public class OrderService {
             order.setCancelledAt(new Date());
             // If payment-service can't refund, the exception rolls the cancellation back
             if ("PAID".equals(order.getPaymentStatus()) && order.getRazorpayPaymentId() != null) {
-                order.setRazorpayRefundId(payments.refund(order.getRazorpayPaymentId(), toPaise(order.getTotalAmount())));
+                // If items were changed while packing, part of the payment has gone back already
+                order.setRazorpayRefundId(order.getItemsChangedAt() != null ? refunds.refundRest(order, me.username())
+                        : payments.refund(order.getRazorpayPaymentId(), toPaise(order.getTotalAmount())));
                 order.setPaymentStatus("REFUNDED");
             }
             orderDetailRepository.save(order);
@@ -398,6 +404,11 @@ public class OrderService {
 
     // --- helpers ---
 
+    static String summary(List<CartItem> items) {
+        String s = items.stream().map(i -> i.getProductName() + " x" + i.getQuantity()).collect(Collectors.joining(", "));
+        return s.length() > 1990 ? s.substring(0, 1990) + "…" : s;
+    }
+
     /** The cart's store (carts hold one store's products). */
     private static Integer cartStore(List<CartItem> cart) {
         return cart.isEmpty() ? null : cart.get(0).getStoreId();
@@ -421,6 +432,9 @@ public class OrderService {
 
     private OrderDetail withItems(OrderDetail order) {
         order.setItems(cartItemRepository.findByOrderId(order.getOrderId()));
+        if (order.getItemsChangedAt() != null) {
+            order.setChanges(itemChanges.findByOrderIdOrderByIdAsc(order.getOrderId()));
+        }
         return order;
     }
 

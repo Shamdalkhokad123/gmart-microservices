@@ -21,17 +21,20 @@ import java.util.regex.Pattern;
 @Service
 public class OrderMailer {
 
-    public enum Event { PLACED, OUT_FOR_DELIVERY, DELIVERED, CANCELLED, REFUNDED }
+    public enum Event { PLACED, OUT_FOR_DELIVERY, DELIVERED, CANCELLED, REFUNDED, CHANGED }
 
     public record Item(String name, String unit, Integer quantity, BigDecimal price) {
     }
 
-    /** Sent by order-service. {@code expectedAt} is in epoch milliseconds; {@code deliverySlot} is ready to show. */
+    /**
+     * Sent by order-service. {@code expectedAt} is in epoch milliseconds; {@code deliverySlot} and {@code change}
+     * (what the store changed while packing) are ready to show.
+     */
     public record OrderEmail(Event event, String username, Integer orderId, String storeName, List<Item> items,
                              BigDecimal itemTotal, BigDecimal discount, String couponCode, BigDecimal deliveryFee,
                              BigDecimal handlingFee, BigDecimal total, boolean cashOnDelivery, boolean refunded,
                              boolean cancelledByStore, String address, String riderName, Long expectedAt,
-                             String deliveryCode, String deliverySlot) {
+                             String deliveryCode, String deliverySlot, String change) {
     }
 
     private record Text(String subject, String headline, String message, String button, String note) {
@@ -106,6 +109,8 @@ public class OrderMailer {
                     o.refunded() ? rupees(o.total()) + " is being refunded to your original payment method. "
                             + "Banks usually take 5 to 7 working days to show it."
                             : "You don't have to pay anything for this order.");
+            case CHANGED -> new Text("A change to your order " + id, "Your order has changed", o.change(), "View order",
+                    "Not happy with this? You can cancel the order for free until it is sent out.");
             // Here items and total are the refunded ones only
             case REFUNDED -> new Text(rupees(o.total()) + " refunded for your order " + id, "You got a refund",
                     store(o) + " refunded " + rupees(o.total()) + " for the items below.", "View order",

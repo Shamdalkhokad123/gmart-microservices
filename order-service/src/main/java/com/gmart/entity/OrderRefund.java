@@ -7,7 +7,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
-/** Money given back for some items of a delivered order. */
+/** Money given back for part of an order. */
 @Entity
 @Table(name = "order_refunds")
 public class OrderRefund {
@@ -18,6 +18,13 @@ public class OrderRefund {
     /** PENDING: saved, but Razorpay hasn't confirmed it yet (retried automatically). */
     public enum Status { PENDING, DONE }
 
+    /**
+     * DELIVERED: items refunded after delivery; the bill stays and the order's refunded amount goes up.
+     * PACKING: the difference after an item was taken off or replaced while packing; the bill is already lower.
+     * CANCELLED: the rest of such an order when it is cancelled; only kept while the store's share is outstanding.
+     */
+    public enum Kind { DELIVERED, PACKING, CANCELLED }
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -25,6 +32,9 @@ public class OrderRefund {
     private Integer orderId;
     private Integer storeId;
     private Long complaintId;
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10, columnDefinition = "varchar(10)")
+    private Kind kind = Kind.DELIVERED;
     /** Chosen by the browser, so sending the same form twice refunds once. */
     @Column(nullable = false, unique = true, length = 64)
     private String requestId;
@@ -72,6 +82,8 @@ public class OrderRefund {
         return status == Status.PENDING || reversalPending;
     }
 
+    public Kind getKind() { return kind; }
+    public void setKind(Kind kind) { this.kind = kind; }
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public Integer getOrderId() { return orderId; }
