@@ -17,10 +17,10 @@ public class StoreClient {
     public record StoreInfo(Integer id, String name, String status, boolean open, boolean acceptingOrders,
                             BigDecimal commissionPercent, String razorpayAccountId, Double latitude, Double longitude,
                             Double deliveryRadiusKm, String ownerUsername, String openingTime, String closingTime,
-                            boolean ordersForLater) {
+                            boolean ordersForLater, Integer slotOrderLimit) {
         public StoreInfo(Integer id, String name, String status, boolean open, boolean acceptingOrders,
                          BigDecimal commissionPercent, String razorpayAccountId, Double latitude, Double longitude) {
-            this(id, name, status, open, acceptingOrders, commissionPercent, razorpayAccountId, latitude, longitude, null, null, null, null, false);
+            this(id, name, status, open, acceptingOrders, commissionPercent, razorpayAccountId, latitude, longitude, null, null, null, null, false, null);
         }
     }
 

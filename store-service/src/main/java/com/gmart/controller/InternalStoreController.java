@@ -20,7 +20,8 @@ public class InternalStoreController {
     public record StoreInfo(Integer id, String name, String status, boolean open, boolean acceptingOrders,
                             BigDecimal commissionPercent, String razorpayAccountId, String ownerUsername,
                             Double latitude, Double longitude, Double deliveryRadiusKm,
-                            String openingTime, String closingTime, boolean ordersForLater) {
+                            String openingTime, String closingTime, boolean ordersForLater,
+                            Integer slotOrderLimit) {
     }
 
     private final StoreService service;
@@ -35,6 +36,6 @@ public class InternalStoreController {
         boolean openNow = s.isOpenNow();
         return ResponseEntity.ok(ApiResponse.success("Store", new StoreInfo(s.getId(), s.getName(), s.getStatus().name(),
                 openNow, s.isVisible() && openNow, s.getCommissionPercent(), s.getRazorpayAccountId(), s.getOwnerUsername(), s.getLatitude(), s.getLongitude(), s.getDeliveryRadiusKm(),
-                s.getOpeningTime(), s.getClosingTime(), s.isVisible() && s.isOrdersForLater())));
+                s.getOpeningTime(), s.getClosingTime(), s.isVisible() && s.isOrdersForLater(), s.getSlotOrderLimit())));
     }
 }

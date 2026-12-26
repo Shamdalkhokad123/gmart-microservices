@@ -54,6 +54,13 @@ public class OrderService {
     void setUserClient(com.gmart.client.UserClient userClient) {
         this.userClient = userClient;
     }
+    private SlotCapacityService slotCapacity;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setSlotCapacity(SlotCapacityService slotCapacity) {
+        this.slotCapacity = slotCapacity;
+    }
+
     private RefundService refunds;
     private com.gmart.repository.ItemChangeRepository itemChanges;
 
@@ -97,11 +104,14 @@ public class OrderService {
         return rupees.movePointRight(2).setScale(0, java.math.RoundingMode.HALF_UP).longValueExact();
     }
 
-    /** Price the cart exactly as checkout would, without reserving stock. Used to decide how much to charge online. */
+    /**
+     * Price the cart exactly as checkout would, without reserving stock. Used to decide how much to charge online,
+     * so it also keeps a place in the delivery slot while the customer pays.
+     */
     public BillDetails quote(String username, String couponCode, Instant slotStart) {
         List<CartItem> cart = loadCart(username);
         com.gmart.client.StoreClient.StoreInfo store = storeClient.requireAcceptingOrders(cartStore(cart), slotStart != null);
-        chooseSlot(store, slotStart, false);
+        DeliverySlots.Slot slot = chooseSlot(store, slotStart, false);
         Map<Integer, ProductInfo> products = byId(catalog.products(cart.stream().map(CartItem::getProductId).toList()));
         for (CartItem item : cart) {
             ProductInfo p = products.get(item.getProductId());
@@ -118,12 +128,14 @@ public class OrderService {
         }
         BillDetails bill = priceCart(cart, couponCode, username);
         bill.setStoreId(cartStore(cart));
+        slotCapacity.hold(store, slot, username);
         return bill;
     }
 
-    public List<DeliverySlots.Slot> deliverySlots(Integer storeId) {
+    public List<DeliverySlots.Offer> deliverySlots(Integer storeId, String username) {
         com.gmart.client.StoreClient.StoreInfo store = storeClient.get(storeId);
-        return DeliverySlots.available(store.openingTime(), store.closingTime(), Instant.now(), promisedMinutes);
+        return slotCapacity.offers(store,
+                DeliverySlots.available(store.openingTime(), store.closingTime(), Instant.now(), promisedMinutes), username);
     }
 
     /** Null when the customer wants the order as soon as possible. */
@@ -153,13 +165,17 @@ public class OrderService {
         com.gmart.client.StoreClient.StoreInfo store = storeClient.requireAcceptingOrders(cartStore(cart), request.getDeliverySlotStart() != null);
         DeliverySlots.Slot slot = chooseSlot(store, request.getDeliverySlotStart(), payment != null);
         List<StockLine> lines = toLines(cart);
+        slotCapacity.prepare(store);
 
         // 1. Reserve stock in catalog-service (fails the whole checkout if anything ran out)
         Map<Integer, ProductInfo> reserved = byId(catalog.reserve(lines));
 
         // 2. Save the order here; on any failure, give the stock back
         try {
-            return tx.execute(status -> placeOrder(username, request, payment, cart, reserved, store, slot));
+            return tx.execute(status -> {
+                slotCapacity.take(store, slot, username, payment != null);
+                return placeOrder(username, request, payment, cart, reserved, store, slot);
+            });
         } catch (RuntimeException e) {
             // Give the reserved stock back (saved first, so it is retried if catalog is down)
             stockReleases.sendNow(stockReleases.enqueue(null, lines));

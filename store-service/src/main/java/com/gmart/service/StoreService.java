@@ -39,11 +39,11 @@ public class StoreService {
     public record StoreForm(String name, String description, String legalName, String phone, String email,
                             String address, String city, String pincode, String gstin, String fssai,
                             Double latitude, Double longitude, String openingTime, String closingTime,
-                            Double deliveryRadiusKm) {
+                            Double deliveryRadiusKm, Integer slotOrderLimit) {
         public StoreForm(String name, String description, String legalName, String phone, String email,
                          String address, String city, String pincode, String gstin, String fssai,
                          Double latitude, Double longitude) {
-            this(name, description, legalName, phone, email, address, city, pincode, gstin, fssai, latitude, longitude, null, null, null);
+            this(name, description, legalName, phone, email, address, city, pincode, gstin, fssai, latitude, longitude, null, null, null, null);
         }
     }
 
@@ -253,6 +253,10 @@ public class StoreService {
         } else {
             s.setDeliveryRadiusKm(null);
         }
+        if (f.slotOrderLimit() != null && (f.slotOrderLimit() < 1 || f.slotOrderLimit() > 1000)) {
+            throw new BusinessException("Orders per delivery slot must be between 1 and 1000 (or blank for no limit)");
+        }
+        s.setSlotOrderLimit(f.slotOrderLimit());
         com.gmart.web.GeoPoint.validate(f.latitude(), f.longitude());
         if (f.latitude() != null) {
             s.setLatitude(f.latitude());

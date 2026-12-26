@@ -142,6 +142,9 @@ class StoreLifecycleTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.name").value("Renamed shop"))
                 .andExpect(jsonPath("$.data.open").value(false));
+        String limited = form("Renamed shop").replaceFirst("}$", ",\"slotOrderLimit\":%s}");
+        call(put("/stores/mine"), owner, "{\"store\":" + limited.formatted(5) + "}").andExpect(jsonPath("$.data.slotOrderLimit").value(5));
+        call(put("/stores/mine"), owner, "{\"store\":" + limited.formatted(0) + "}").andExpect(status().isBadRequest());
         // staff can see their store but not change it
         mvc.perform(get("/stores/mine").header("Authorization", bearer("staff", Roles.STAFF, id))).andExpect(status().isOk());
         call(put("/stores/mine"), bearer("staff", Roles.STAFF, id), "{\"store\":" + form("Nope") + "}").andExpect(status().isForbidden());

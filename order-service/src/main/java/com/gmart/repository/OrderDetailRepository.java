@@ -40,6 +40,13 @@ public interface OrderDetailRepository extends JpaRepository<OrderDetail, Intege
             where o.riderUsername = :rider and o.status = com.gmart.entity.OrderStatus.DELIVERED and o.deliveredAt >= :since""")
     List<OrderDetail> riderDeliveredSince(@Param("rider") String rider, @Param("since") java.util.Date since);
 
+    /** Rows of [slot start, number of orders] for a store's slots from {@code from} on. */
+    @Query("""
+            select o.deliverySlotStart, count(o) from OrderDetail o
+            where o.storeId = :store and o.deliverySlotStart >= :from and o.status <> com.gmart.entity.OrderStatus.CANCELLED
+            group by o.deliverySlotStart""")
+    List<Object[]> countPerSlot(@Param("store") Integer storeId, @Param("from") java.util.Date from);
+
     List<OrderDetail> findByStatusIn(java.util.Collection<com.gmart.entity.OrderStatus> statuses);
 
     java.util.Optional<OrderDetail> findByRazorpayOrderId(String razorpayOrderId);

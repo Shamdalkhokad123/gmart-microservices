@@ -20,6 +20,10 @@ public final class DeliverySlots {
     public record Slot(Instant start, Instant end) {
     }
 
+    /** A slot as shown to a customer; {@code full}: the store has as many orders for it as it can deliver. */
+    public record Offer(Instant start, Instant end, boolean full) {
+    }
+
     static final Duration LENGTH = Duration.ofHours(2);
     /** All stores are in India (same rule as store-service). */
     private static final ZoneId ZONE = ZoneId.of("Asia/Kolkata");

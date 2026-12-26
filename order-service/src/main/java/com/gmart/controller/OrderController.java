@@ -36,8 +36,9 @@ public class OrderController {
 
     /** Delivery slots a customer can choose for an order from this store. */
     @GetMapping("/delivery-slots")
-    public ResponseEntity<ApiResponse<List<com.gmart.service.DeliverySlots.Slot>>> deliverySlots(@RequestParam Integer storeId) {
-        return ResponseEntity.ok(ApiResponse.success("Delivery slots", orderService.deliverySlots(storeId)));
+    public ResponseEntity<ApiResponse<List<com.gmart.service.DeliverySlots.Offer>>> deliverySlots(Authentication authentication,
+                                                                                                         @RequestParam Integer storeId) {
+        return ResponseEntity.ok(ApiResponse.success("Delivery slots", orderService.deliverySlots(storeId, authentication.getName())));
     }
 
     /** Rider: my deliveries. */

@@ -62,6 +62,8 @@ class StoreOrderRulesTest {
         when(txm.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         orderService = new OrderService(orders, cart, pricing, mock(ApplicationEventPublisher.class), catalog, payments,
                 txm, releases, new SimpleMeterRegistry(), storeClient, 30);
+        orderService.setSlotCapacity(new SlotCapacityService(orders, mock(com.gmart.repository.SlotHoldRepository.class),
+                mock(com.gmart.repository.SlotLockRepository.class), txm));
         cartService = new CartService(cart, catalog, pricing, storeClient);
         statusService = new OrderStatusService(orders, cart, mock(ApplicationEventPublisher.class), 20);
 
@@ -262,7 +264,7 @@ class StoreOrderRulesTest {
     void aSlotOutsideTheStoresHoursIsRefusedBeforeStockIsReserved() {
         when(cart.findByUserNameAndPaymentStatus("asha", "NP")).thenReturn(List.of(line(1)));
         when(storeClient.requireAcceptingOrders(eq(1), org.mockito.ArgumentMatchers.anyBoolean())).thenReturn(new StoreInfo(1, "GMart Indiranagar", "APPROVED", true, true,
-                BigDecimal.TEN, null, null, null, null, null, "09:00", "21:00", false));
+                BigDecimal.TEN, null, null, null, null, null, "09:00", "21:00", false, null));
         CheckoutRequest request = new CheckoutRequest("Home", "cod");
         request.setDeliverySlotStart(java.time.Instant.now().plus(java.time.Duration.ofDays(5)));
         assertThatThrownBy(() -> orderService.checkout("asha", request)).hasMessageContaining("no longer available");
@@ -277,7 +279,7 @@ class StoreOrderRulesTest {
         when(catalog.reserve(anyList())).thenReturn(List.of(product(1, 1, "GMart Indiranagar")));
         when(orders.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        DeliverySlots.Slot slot = orderService.deliverySlots(1).get(0);
+        DeliverySlots.Offer slot = orderService.deliverySlots(1, "asha").get(0);
         CheckoutRequest request = new CheckoutRequest("Home", "cod");
         request.setDeliverySlotStart(slot.start());
         OrderDetail later = orderService.checkout("asha", request);
@@ -294,7 +296,7 @@ class StoreOrderRulesTest {
     void aStoreClosedForTheNightTakesOrdersForASlotOnly() {
         when(cart.findByUserNameAndPaymentStatus("asha", "NP")).thenReturn(List.of(line(1)));
         when(storeClient.get(1)).thenReturn(new StoreInfo(1, "GMart Indiranagar", "APPROVED", false, false,
-                BigDecimal.TEN, null, null, null, null, null, null, null, true));
+                BigDecimal.TEN, null, null, null, null, null, null, null, true, null));
         when(storeClient.requireAcceptingOrders(eq(1), org.mockito.ArgumentMatchers.anyBoolean())).thenCallRealMethod();
         when(catalog.reserve(anyList())).thenReturn(List.of(product(1, 1, "GMart Indiranagar")));
         when(orders.save(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -305,7 +307,7 @@ class StoreOrderRulesTest {
         verify(catalog, never()).reserve(anyList());
 
         CheckoutRequest later = new CheckoutRequest("Home", "cod");
-        later.setDeliverySlotStart(orderService.deliverySlots(1).get(0).start());
+        later.setDeliverySlotStart(orderService.deliverySlots(1, "asha").get(0).start());
         assertThat(orderService.checkout("asha", later).getDeliverySlotStart()).isNotNull();
     }
 
@@ -315,7 +317,7 @@ class StoreOrderRulesTest {
         when(storeClient.get(1)).thenReturn(new StoreInfo(1, "GMart Indiranagar", "APPROVED", false, false, BigDecimal.TEN, null, null, null));
         when(storeClient.requireAcceptingOrders(eq(1), org.mockito.ArgumentMatchers.anyBoolean())).thenCallRealMethod();
         CheckoutRequest later = new CheckoutRequest("Home", "cod");
-        later.setDeliverySlotStart(orderService.deliverySlots(1).get(0).start());
+        later.setDeliverySlotStart(orderService.deliverySlots(1, "asha").get(0).start());
         assertThatThrownBy(() -> orderService.checkout("asha", later)).hasMessage("GMart Indiranagar is closed right now");
     }
 }

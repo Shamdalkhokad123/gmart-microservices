@@ -131,6 +131,12 @@ public class Store {
     public Double getDeliveryRadiusKm() { return deliveryRadiusKm; }
     public void setDeliveryRadiusKm(Double deliveryRadiusKm) { this.deliveryRadiusKm = deliveryRadiusKm; }
 
+    /** Most orders for one 2-hour delivery slot (null = no limit). */
+    private Integer slotOrderLimit;
+
+    public Integer getSlotOrderLimit() { return slotOrderLimit; }
+    public void setSlotOrderLimit(Integer slotOrderLimit) { this.slotOrderLimit = slotOrderLimit; }
+
     /** Map pin: where riders start from. */
     private Double latitude;
     private Double longitude;
