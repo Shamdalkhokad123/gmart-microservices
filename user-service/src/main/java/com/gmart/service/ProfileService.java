@@ -21,6 +21,12 @@ public class ProfileService {
     private final UserRepository users;
     private final UserProfileRepository profiles;
     private final PasswordEncoder passwordEncoder;
+    private PushService push;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setPushService(PushService push) {
+        this.push = push;
+    }
 
     @org.springframework.beans.factory.annotation.Autowired
     public ProfileService(UserRepository users, UserProfileRepository profiles, PasswordEncoder passwordEncoder) {
@@ -87,6 +93,7 @@ public class ProfileService {
         user.setMobileNo(null);
         user.setAddress(null);
         user.setPassWord(passwordEncoder.encode(UUID.randomUUID().toString() + UUID.randomUUID()));
+        if (push != null) push.forget(username);
         user.setDeleted(true);
         user.setDeletedAt(new Date());
         users.save(user);

@@ -104,12 +104,23 @@ The full launch checklist (Razorpay activation, hosting, legal pages) is
 | `DB_HOST` | `localhost` | `localhost` | user, catalog, order, payment |
 | `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | first start only | not needed (demo admin) | user |
 | `SITE_URL`, `MAIL_FROM`, `SMTP_HOST`, `SMTP_PORT` (587), `SMTP_USERNAME`, `SMTP_PASSWORD` | needed for "Forgot password" emails | not needed (link shown on the page) | user |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | needed for alerts on phones and computers, see below | alerts off | user |
 | `DELIVERY_PROMISED_MINUTES`, `DELIVERY_RIDE_MINUTES` | `30`, `20` | `10`, `20` | order |
 | `ALLOWED_ORIGINS` | only if the site is on another domain | localhost:4200/4000 | gateway |
 | `REDIS_HOST` | `localhost` | `localhost` | catalog |
 | `KAFKA_SERVERS` | `localhost:9092` | `localhost:9092` | order |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | live keys | test key id, no secret | payment |
 | `*_SERVICE_URL` / `*_SERVICE_URI` | your internal hostnames | `http://localhost:808x` | services / gateway |
+
+Keys for alerts on phones and computers: make them once and keep them, because with new keys everyone has to
+turn alerts on again. Browsers only allow alerts on `https` sites (and on `localhost`).
+
+```bash
+openssl ecparam -name prime256v1 -genkey -noout -out vapid.pem
+echo "VAPID_PRIVATE_KEY=$(openssl ec -in vapid.pem -outform DER 2>/dev/null | tail -c +8 | head -c 32 | base64 -w0 | tr '+/' '-_' | tr -d '=')"
+echo "VAPID_PUBLIC_KEY=$(openssl ec -in vapid.pem -pubout -outform DER 2>/dev/null | tail -c 65 | base64 -w0 | tr '+/' '-_' | tr -d '=')"
+rm vapid.pem
+```
 
 Razorpay webhook URL (events `payment.captured`, `order.paid`): `https://<public-host>/api/payments/razorpay/webhook`.
 

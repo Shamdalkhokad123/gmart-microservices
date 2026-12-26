@@ -1,7 +1,10 @@
 package com.gmart.service;
 
 import com.gmart.entity.UserNotification;
+import com.gmart.entity.User;
 import com.gmart.repository.UserNotificationRepository;
+import com.gmart.repository.UserRepository;
+import com.gmart.security.Roles;
 import com.gmart.web.BusinessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,15 +18,39 @@ public class NotificationService {
     public record FeedResponse(long unreadCount, List<UserNotification> items) {}
 
     private final UserNotificationRepository notifications;
+    private final UserRepository users;
+    private final PushService push;
 
-    public NotificationService(UserNotificationRepository notifications) {
+    public NotificationService(UserNotificationRepository notifications, UserRepository users, PushService push) {
         this.notifications = notifications;
+        this.users = users;
+        this.push = push;
     }
 
     public FeedResponse myFeed(String username) {
         long unread = notifications.countByRecipientUsernameAndReadFalse(username);
         List<UserNotification> items = notifications.findTop30ByRecipientUsernameOrderByCreatedAtDesc(username);
         return new FeedResponse(unread, items);
+    }
+
+    /** In the bell and, with {@code alert}, on the user's phone or computer too (if they turned that on). */
+    @Transactional
+    public UserNotification create(String recipientUsername, String type, String title, String message, String link, boolean alert) {
+        UserNotification n = create(recipientUsername, type, title, message, link);
+        if (alert) push.send(n.getRecipientUsername(), n.getTitle(), n.getMessage(), n.getLink());
+        return n;
+    }
+
+    /** Tells a store's owner and staff (not its riders). Returns how many people that is. */
+    @Transactional
+    public int createForStore(Integer storeId, String type, String title, String message, String link) {
+        if (storeId == null) {
+            throw new BusinessException("Store is required", 400);
+        }
+        List<User> team = users.findByStoreIdOrderByRoleDescUsernameAsc(storeId).stream()
+                .filter(u -> !u.isDeleted() && (Roles.STORE_OWNER.equals(u.getRole()) || Roles.STAFF.equals(u.getRole()))).toList();
+        team.forEach(u -> create(u.getUsername(), type, title, message, link, true));
+        return team.size();
     }
 
     @Transactional

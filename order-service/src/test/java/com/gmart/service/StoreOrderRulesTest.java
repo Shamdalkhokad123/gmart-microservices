@@ -188,6 +188,23 @@ class StoreOrderRulesTest {
         verify(payments, never()).refund(any(), anyLong());
     }
 
+    @Test
+    void theStoreHearsAboutNewOrdersAndCustomerCancellations() {
+        com.gmart.client.UserClient users = mock(com.gmart.client.UserClient.class);
+        orderService.setUserClient(users);
+        when(cart.findByUserNameAndPaymentStatus("asha", "NP")).thenReturn(List.of(line(1)));
+        when(storeClient.requireAcceptingOrders(eq(1), org.mockito.ArgumentMatchers.anyBoolean())).thenReturn(
+                new StoreInfo(1, "GMart Indiranagar", "APPROVED", true, true, BigDecimal.TEN, null, null, null));
+        when(catalog.reserve(anyList())).thenReturn(List.of(product(1, 1, "GMart Indiranagar")));
+        when(orders.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        orderService.checkout("asha", new CheckoutRequest("Home", "cod"));
+        verify(users).notifyStore(eq(1), org.mockito.ArgumentMatchers.startsWith("New order #"), any());
+        verify(users, never()).notify(any(), any(), any(), any(), any()); // the customer knows
+
+        orderService.cancelOrder(9, CUSTOMER);
+        verify(users).notifyStore(eq(1), eq("Order #9 cancelled by the customer"), any());
+    }
+
     // ---- one store per cart ----
 
     private static ProductInfo product(int id, int store, String storeName) {

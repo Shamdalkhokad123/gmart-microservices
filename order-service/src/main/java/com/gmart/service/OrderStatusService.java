@@ -203,7 +203,7 @@ public class OrderStatusService {
         switch (next) {
             case CONFIRMED -> users.notify(order.getUsername(), "ORDER", "Order " + id + " confirmed",
                     "The store accepted your order and is getting it ready.", link);
-            case PACKED -> users.notify(order.getUsername(), "ORDER", "Order " + id + " packed",
+            case PACKED -> users.notifyQuietly(order.getUsername(), "ORDER", "Order " + id + " packed",
                     "Your items are packed and waiting for the delivery partner.", link);
             case OUT_FOR_DELIVERY -> {
                 users.notify(order.getUsername(), "ORDER", "Order " + id + " out for delivery",

@@ -232,12 +232,14 @@ public class OrderService {
         meters.counter("gmart.orders.placed", "payment", String.valueOf(request.getTrans())).increment();
         if (userClient != null) {
             String when = DeliverySlots.label(saved.getDeliverySlotStart(), saved.getDeliverySlotEnd());
-            userClient.notify(saved.getUsername(), "ORDER",
+            userClient.notifyQuietly(saved.getUsername(), "ORDER",
                     "Order #" + saved.getOrderId() + " placed",
                     "We've sent your order to " + (saved.getStoreName() != null ? saved.getStoreName() : "the store") + "."
                             + (when == null ? "" : " Delivery: " + when + "."),
                     "/orders/" + saved.getOrderId());
             userClient.email(OrderEmail.of(OrderEmail.Event.PLACED, saved, false));
+            userClient.notifyStore(saved.getStoreId(), "New order #" + saved.getOrderId() + ": ₹" + saved.getTotalAmount().stripTrailingZeros().toPlainString(),
+                    (when == null ? "" : "For " + when + ". ") + saved.getItemsSummary());
         }
         return saved;
     }
@@ -350,6 +352,8 @@ public class OrderService {
                     "REFUNDED".equals(order.getPaymentStatus())
                             ? "Your payment is being refunded to the original payment method."
                             : "You don't have to pay anything for this order.", "/orders/" + order.getOrderId());
+        } else {
+            userClient.notifyStore(order.getStoreId(), "Order " + id + " cancelled by the customer", "Please don't pack or send it.");
         }
         if (order.getRiderUsername() != null) {
             userClient.notify(order.getRiderUsername(), "ORDER", "Order " + id + " cancelled",

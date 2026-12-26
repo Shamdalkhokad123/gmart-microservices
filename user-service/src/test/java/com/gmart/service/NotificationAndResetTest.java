@@ -86,7 +86,7 @@ class NotificationAndResetTest {
     @Test
     void notificationBlocksOtherUsers() {
         UserNotificationRepository repo = Mockito.mock(UserNotificationRepository.class);
-        NotificationService svc = new NotificationService(repo);
+        NotificationService svc = new NotificationService(repo, Mockito.mock(UserRepository.class), Mockito.mock(PushService.class));
 
         UserNotification n = new UserNotification();
         n.setId(5L);
