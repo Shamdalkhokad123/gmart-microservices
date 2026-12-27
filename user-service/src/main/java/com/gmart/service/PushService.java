@@ -52,6 +52,7 @@ public class PushService {
     private static final long[] RETRY_SECONDS = {10, 60};
 
     private final PushSubscriptionRepository subscriptions;
+    private final UserLanguage language;
     private final ObjectMapper json;
     private final String publicKey;
     private final String privateKey;
@@ -65,12 +66,13 @@ public class PushService {
         return t;
     });
 
-    public PushService(PushSubscriptionRepository subscriptions, ObjectMapper json,
+    public PushService(PushSubscriptionRepository subscriptions, UserLanguage language, ObjectMapper json,
                        @Value("${gmart.push.public-key:}") String publicKey,
                        @Value("${gmart.push.private-key:}") String privateKey,
                        @Value("${gmart.site-url:}") String siteUrl,
                        @Value("${gmart.push.test-origin:}") String testOrigin) {
         this.subscriptions = subscriptions;
+        this.language = language;
         this.json = json;
         this.publicKey = publicKey.trim();
         this.privateKey = privateKey.trim();
@@ -104,7 +106,7 @@ public class PushService {
         }
         List<PushSubscription> mine = subscriptions.findByUsernameOrderByIdDesc(username);
         if (mine.size() > MAX_DEVICES) subscriptions.deleteAll(mine.subList(MAX_DEVICES, mine.size()));
-        if (confirm) enqueue(s, message("Alerts are on", "You'll hear from GMart here, even when the site is closed.", null));
+        if (confirm) enqueue(s, message(language.of(username), "Alerts are on", "You'll hear from GMart here, even when the site is closed.", null));
     }
 
     private PushSubscription save(String username, String endpoint, String p256dh, String auth) {
@@ -126,7 +128,7 @@ public class PushService {
         subscriptions.deleteByUsername(username);
     }
 
-    /** Alerts all of the user's devices; inside a transaction, only once it has committed. */
+    /** Alerts all of the user's devices, in the user's language; inside a transaction, only once it has committed. */
     public void send(String username, String title, String text, String link) {
         if (!configured) return;
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
@@ -143,8 +145,10 @@ public class PushService {
 
     private void sendNow(String username, String title, String text, String link) {
         run(0, () -> {
-            byte[] message = message(title, text, link);
-            subscriptions.findByUsernameOrderByIdDesc(username).forEach(s -> enqueue(s, message));
+            List<PushSubscription> devices = subscriptions.findByUsernameOrderByIdDesc(username);
+            if (devices.isEmpty()) return;
+            byte[] message = message(language.of(username), title, text, link);
+            devices.forEach(s -> enqueue(s, message));
         });
     }
 
@@ -203,10 +207,10 @@ public class PushService {
         }
     }
 
-    private byte[] message(String title, String text, String link) {
+    private byte[] message(String lang, String title, String text, String link) {
         Map<String, String> m = new HashMap<>();
-        m.put("title", title);
-        m.put("body", text);
+        m.put("title", Phrases.translate(lang, title));
+        m.put("body", Phrases.translate(lang, text));
         m.put("link", link == null ? "/" : link);
         try {
             return json.writeValueAsString(m).getBytes(StandardCharsets.UTF_8);

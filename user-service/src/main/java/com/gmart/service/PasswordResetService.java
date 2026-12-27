@@ -33,6 +33,7 @@ public class PasswordResetService {
     private final PasswordEncoder passwordEncoder;
     private final NotificationService notifications;
     private final PasswordResetMailer mailer;
+    private final UserLanguage language;
     private final boolean exposeResetLink;
 
     public PasswordResetService(
@@ -41,12 +42,14 @@ public class PasswordResetService {
             PasswordEncoder passwordEncoder,
             NotificationService notifications,
             PasswordResetMailer mailer,
+            UserLanguage language,
             @Value("${gmart.auth.expose-reset-link:false}") boolean exposeResetLink) {
         this.users = users;
         this.tokens = tokens;
         this.passwordEncoder = passwordEncoder;
         this.notifications = notifications;
         this.mailer = mailer;
+        this.language = language;
         this.exposeResetLink = exposeResetLink;
     }
 
@@ -93,7 +96,7 @@ public class PasswordResetService {
 
         // Token after '#', not '?': browsers never send that part to a server, so it stays out of access logs
         String link = "/reset-password#token=" + rawToken;
-        mailer.sendAfterCommit(user.getUsername(), user.getEmail(), link, TTL_MINUTES);
+        mailer.sendAfterCommit(language.of(user.getUsername()), user.getUsername(), user.getEmail(), link, TTL_MINUTES);
 
         return new RequestResult(genericMsg, exposeResetLink ? link : null);
     }

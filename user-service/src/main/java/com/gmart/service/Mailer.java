@@ -33,11 +33,12 @@ import java.util.regex.Pattern;
 public class Mailer {
 
     /**
+     * @param lang       language of the texts, for the frame around the card
      * @param label      what to call this email in the logs, e.g. "Password reset email"
      * @param preview    line shown next to the subject in the inbox
      * @param template   file in resources/mail with the content of the card
      */
-    public record Mail(String label, String username, String to, String subject, String preview,
+    public record Mail(String lang, String label, String username, String to, String subject, String preview,
                        String template, Map<String, String> values, String plainText) {
     }
 
@@ -126,7 +127,10 @@ public class Mailer {
         Map<String, String> outer = new HashMap<>();
         outer.put("subject", mail.subject());
         outer.put("preview", mail.preview());
-        outer.put("support", from);
+        outer.put("lang", mail.lang());
+        String support = escape(from);
+        outer.put("helpHtml", Phrases.fill(mail.lang(), "Need help? Write to {a}",
+                "<a href=\"mailto:" + support + "\" style=\"color:#0b8048;\">" + support + "</a>"));
         outer.put("bodyHtml", fill(template(mail.template()), mail.values()));
         return fill(template("layout.html"), outer);
     }

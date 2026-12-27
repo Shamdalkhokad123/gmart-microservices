@@ -13,6 +13,7 @@ import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -21,6 +22,8 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.MatchResult;
+import java.util.regex.Pattern;
 
 import static com.gmart.service.PasswordResetMailerTest.part;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -138,6 +141,32 @@ class OrderMailerTest {
         when(profiles.findByCustId(1L)).thenReturn(Optional.of(p));
         assertThat(mailer.send(order(Event.PLACED, true, false, false, "Rice"))).isFalse();
         verify(sender, never()).send(any(MimeMessage.class));
+    }
+
+    /** English words someone would see, apart from names ("Mart" is in the logo) and the given ones. */
+    static List<String> english(String mail, String... fine) {
+        String text = mail.replaceAll("(?s)<style>.*?</style>|<!--.*?-->|<[^>]*>|https?://\\S+|\\S+@\\S+|&\\w+;", " ");
+        return Pattern.compile("[A-Za-z]{2,}").matcher(text).results().map(MatchResult::group)
+                .filter(w -> !List.of("GMart", "Mart", "PM").contains(w) && !List.of(fine).contains(w)).distinct().toList();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Hindi,hi", "Marathi,mr", "Kannada,kn"})
+    void everyEmailIsInTheCustomersLanguage(String language, String lang) throws Exception {
+        UserProfile p = new UserProfile();
+        p.setPreferredLanguage(language);
+        when(profiles.findByCustId(1L)).thenReturn(Optional.of(p));
+        for (Event event : Event.values()) {
+            for (boolean yes : new boolean[]{true, false}) {
+                clearInvocations(sender);
+                MimeMessage m = sent(order(event, yes, yes, yes, "Rice", yes ? "Sat 26 Dec, 5 PM to 7 PM" : null));
+                String[] names = {"Fresh", "Co", "Rice", "kg", "SAVE", "MG", "Road", "Ravi", "Milk"};
+                assertThat(english(m.getSubject(), names)).isEmpty();
+                assertThat(english(part(m, "text/html"), names)).isEmpty();
+                assertThat(english(part(m, "text/plain"), names)).isEmpty();
+                assertThat(part(m, "text/html")).contains("lang=\"" + lang + "\"").doesNotContain("{n}", "{a}", "{m}", "{{");
+            }
+        }
     }
 
     @ParameterizedTest

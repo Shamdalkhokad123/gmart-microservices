@@ -87,6 +87,29 @@ class ProfileServiceTest {
     }
 
     @Test
+    void switchingTheLanguageKeepsTheRestOfTheProfile() {
+        UserRepository users = Mockito.mock(UserRepository.class);
+        UserProfileRepository profiles = Mockito.mock(UserProfileRepository.class);
+        ProfileService svc = new ProfileService(users, profiles);
+        when(users.findByUsername("sam")).thenReturn(Optional.of(
+                new User(3L, "sam", "Sam", 9000000000L, "sam@test.com", "hash", "Pune", Roles.CUSTOMER)));
+        UserProfile p = new UserProfile();
+        p.setBio("Hello");
+        when(profiles.findByCustId(3L)).thenReturn(Optional.of(p));
+
+        assertEquals("Hindi", svc.updateLanguage("sam", "Hindi", true));
+        assertEquals("Hindi", svc.updateLanguage("sam", "Kannada", true), "an earlier choice stays");
+        assertEquals("Kannada", svc.updateLanguage("sam", "Kannada", false));
+        assertEquals("Kannada", p.getPreferredLanguage());
+        assertEquals("Hello", p.getBio());
+        for (String bad : new String[]{"French", "", null}) {
+            assertEquals(400, assertThrows(BusinessException.class, () -> svc.updateLanguage("sam", bad, false)).getStatus());
+        }
+        when(profiles.findByCustId(3L)).thenReturn(Optional.empty());
+        assertEquals("Marathi", svc.updateLanguage("sam", "Marathi", true));
+    }
+
+    @Test
     void registrationPreferencesSavedOnSignup() {
         UserRepository users = Mockito.mock(UserRepository.class);
         UserProfileRepository profiles = Mockito.mock(UserProfileRepository.class);

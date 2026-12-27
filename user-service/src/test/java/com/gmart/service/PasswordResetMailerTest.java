@@ -8,6 +8,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -61,7 +63,7 @@ public class PasswordResetMailerTest {
     @Test
     void usernameCannotInjectHtml() throws Exception {
         mailer("smtp.test", "no-reply@gmart.test", "https://gmart.test")
-                .sendAfterCommit("<img src=x>{{link}}", "alice@test.com", PATH, 15);
+                .sendAfterCommit("en", "<img src=x>{{link}}", "alice@test.com", PATH, 15);
         assertThat(part(sentMail(), "text/html")).contains("&lt;img src=x&gt;{{link}}").doesNotContain("<img src=x>");
     }
 
@@ -74,7 +76,7 @@ public class PasswordResetMailerTest {
 
     @Test
     void emailsAnAbsoluteLinkAndNeverLogsTheToken(CapturedOutput output) throws Exception {
-        mailer("smtp.test", "no-reply@gmart.test", "https://gmart.test/").sendAfterCommit("alice", "alice@test.com", PATH, 15);
+        mailer("smtp.test", "no-reply@gmart.test", "https://gmart.test/").sendAfterCommit("en", "alice", "alice@test.com", PATH, 15);
 
         MimeMessage mail = sentMail();
         assertThat(mail.getAllRecipients()[0].toString()).isEqualTo("alice@test.com");
@@ -87,11 +89,22 @@ public class PasswordResetMailerTest {
         assertThat(output.getAll()).contains("sent for user 'alice'").doesNotContain("secret-token");
     }
 
+    @ParameterizedTest
+    @CsvSource({"hi,अपना GMart पासवर्ड बदलें", "mr,तुमचा GMart पासवर्ड बदला", "kn,ನಿಮ್ಮ GMart ಪಾಸ್‌ವರ್ಡ್ ಬದಲಿಸಿ"})
+    void inTheUsersLanguage(String lang, String subject) throws Exception {
+        mailer("smtp.test", "no-reply@gmart.test", "https://gmart.test").sendAfterCommit(lang, "<b>asha", "alice@test.com", PATH, 15);
+        MimeMessage mail = sentMail();
+        assertThat(mail.getSubject()).isEqualTo(subject);
+        assertThat(OrderMailerTest.english(part(mail, "text/html"), "asha")).isEmpty();
+        assertThat(OrderMailerTest.english(part(mail, "text/plain"), "b", "asha", "reset", "password", "token", "secret")).isEmpty();
+        assertThat(part(mail, "text/html")).contains("lang=\"" + lang + "\"", "&lt;b&gt;asha", ">15 ", "https://gmart.test" + PATH);
+    }
+
     @Test
     void mailServerFailureIsLoggedWithoutTheTokenAndNotThrown(CapturedOutput output) {
         doThrow(new MailSendException("connection refused")).when(sender).send(any(MimeMessage.class));
 
-        mailer("smtp.test", "no-reply@gmart.test", "https://gmart.test").sendAfterCommit("alice", "alice@test.com", PATH, 15);
+        mailer("smtp.test", "no-reply@gmart.test", "https://gmart.test").sendAfterCommit("en", "alice", "alice@test.com", PATH, 15);
 
         assertThat(output.getAll()).contains("FAILED for user 'alice'").doesNotContain("secret-token");
     }
@@ -99,7 +112,7 @@ public class PasswordResetMailerTest {
     @Test
     void waitsForTheCommit() {
         TransactionSynchronizationManager.initSynchronization();
-        mailer("smtp.test", "no-reply@gmart.test", "https://gmart.test").sendAfterCommit("alice", "alice@test.com", PATH, 15);
+        mailer("smtp.test", "no-reply@gmart.test", "https://gmart.test").sendAfterCommit("en", "alice", "alice@test.com", PATH, 15);
         verify(sender, never()).send(any(MimeMessage.class));
 
         TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);

@@ -31,6 +31,18 @@ public class ProfileController {
     public record AvailabilityRequest(String status) {}
     public record DeleteAccountRequest(String password) {}
 
+    public record LanguageRequest(String language, boolean onlyIfMissing) {}
+
+    @PutMapping("/language")
+    public ResponseEntity<ApiResponse<String>> updateLanguage(Authentication auth, @RequestBody LanguageRequest req) {
+        try {
+            return ResponseEntity.ok(ApiResponse.success("Language saved",
+                    profileService.updateLanguage(auth.getName(), req.language(), req.onlyIfMissing())));
+        } catch (BusinessException e) {
+            return ResponseEntity.status(e.getStatus()).body(ApiResponse.error(e.getMessage()));
+        }
+    }
+
     @PutMapping("/availability")
     public ResponseEntity<ApiResponse<ProfileDtos.ProfileView>> updateAvailability(
             Authentication auth,

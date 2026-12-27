@@ -14,13 +14,21 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import javax.crypto.Cipher;
+import javax.crypto.KeyAgreement;
+import javax.crypto.Mac;
+import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
+import java.io.ByteArrayOutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
 import java.security.Signature;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -40,7 +48,9 @@ class PushServiceTest {
     private static final String PRIVATE = "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw";
 
     private final PushSubscriptionRepository repo = mock(PushSubscriptionRepository.class);
+    private final UserLanguage language = mock(UserLanguage.class);
     private final BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+    private final BlockingQueue<byte[]> bodies = new LinkedBlockingQueue<>();
     private volatile int answer = 201;
     private HttpServer server;
     private String origin;
@@ -49,13 +59,14 @@ class PushServiceTest {
     void start() throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", x -> {
-            int size = x.getRequestBody().readAllBytes().length;
-            requests.add(x.getRequestURI() + " " + x.getRequestHeaders().getFirst("Authorization") + " " + size);
+            bodies.add(x.getRequestBody().readAllBytes());
+            requests.add(x.getRequestURI() + " " + x.getRequestHeaders().getFirst("Authorization"));
             x.sendResponseHeaders(answer, -1);
             x.close();
         });
         server.start();
         origin = "http://127.0.0.1:" + server.getAddress().getPort();
+        when(language.of(anyString())).thenReturn("en");
         when(repo.save(any())).thenAnswer(i -> i.getArgument(0));
     }
 
@@ -65,7 +76,7 @@ class PushServiceTest {
     }
 
     private PushService service() {
-        return new PushService(repo, new ObjectMapper(), PUBLIC, PRIVATE, "https://shop.example", origin);
+        return new PushService(repo, language, new ObjectMapper(), PUBLIC, PRIVATE, "https://shop.example", origin);
     }
 
     @Test
@@ -134,10 +145,52 @@ class PushServiceTest {
     }
 
     @Test
+    void alertsAreInTheUsersLanguage() throws Exception {
+        List<PushSubscription> phone = List.of(device("/one"));
+        when(repo.findByUsernameOrderByIdDesc(anyString())).thenReturn(phone);
+        when(language.of("asha")).thenReturn("hi");
+        PushService push = service();
+        push.send("asha", "Order #5 delivered", "Enjoy your order! You can rate your experience anytime.", "/orders/5");
+        assertEquals("{title=ऑर्डर #5 डिलीवर हो गया, body=ऑर्डर का आनंद लें! आप कभी भी रेटिंग दे सकते हैं।, link=/orders/5}", received());
+        push.send("ravi", "Order #5 delivered", "Milk", "/orders/5");
+        assertEquals("{title=Order #5 delivered, body=Milk, link=/orders/5}", received());
+        push.subscribe("asha", origin + "/new", BROWSER_KEY, AUTH, true);
+        assertTrue(received().startsWith("{title=अलर्ट चालू हैं, "));
+    }
+
+    /** What the browser shows: decrypts the next alert like RFC 8291 says. */
+    private String received() throws Exception {
+        byte[] b = bodies.poll(5, TimeUnit.SECONDS);
+        assertNotNull(b);
+        byte[] salt = Arrays.copyOfRange(b, 0, 16), sender = Arrays.copyOfRange(b, 21, 86);
+        KeyAgreement agreement = KeyAgreement.getInstance("ECDH");
+        agreement.init(WebPushCrypto.privateKey("q1dXpw3UpT5VOmu_cf_v6ih07Aems3njxI-JWgLcM94"));
+        agreement.doPhase(WebPushCrypto.publicKey(WebPushCrypto.encode(sender)), true);
+        ByteArrayOutputStream info = new ByteArrayOutputStream();
+        info.write("WebPush: info\0".getBytes(StandardCharsets.US_ASCII));
+        info.write(WebPushCrypto.decode(BROWSER_KEY));
+        info.write(sender);
+        info.write(1);
+        byte[] prk = hmac(salt, hmac(hmac(WebPushCrypto.decode(AUTH), agreement.generateSecret()), info.toByteArray()));
+        Cipher aes = Cipher.getInstance("AES/GCM/NoPadding");
+        aes.init(Cipher.DECRYPT_MODE, new SecretKeySpec(hmac(prk, "Content-Encoding: aes128gcm\0\1".getBytes(StandardCharsets.US_ASCII)), 0, 16, "AES"),
+                new GCMParameterSpec(128, hmac(prk, "Content-Encoding: nonce\0\1".getBytes(StandardCharsets.US_ASCII)), 0, 12));
+        byte[] plain = aes.doFinal(b, 86, b.length - 86);
+        return new TreeMap<>(new ObjectMapper().readValue(plain, 0, plain.length - 1, TreeMap.class)).descendingMap().toString()
+                .replaceAll("^\\{title=(.*), link=(.*), body=(.*)}$", "{title=$1, body=$3, link=$2}");
+    }
+
+    private static byte[] hmac(byte[] key, byte[] data) throws Exception {
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(key, "HmacSHA256"));
+        return mac.doFinal(data);
+    }
+
+    @Test
     void offWithoutMatchingKeys() {
-        assertNull(new PushService(repo, new ObjectMapper(), "", "", "", "").publicKey());
-        assertNull(new PushService(repo, new ObjectMapper(), BROWSER_KEY, PRIVATE, "", "").publicKey());
-        PushService off = new PushService(repo, new ObjectMapper(), "", "", "", "");
+        assertNull(new PushService(repo, language, new ObjectMapper(), "", "", "", "").publicKey());
+        assertNull(new PushService(repo, language, new ObjectMapper(), BROWSER_KEY, PRIVATE, "", "").publicKey());
+        PushService off = new PushService(repo, language, new ObjectMapper(), "", "", "", "");
         off.send("asha", "x", "y", null);
         assertEquals(409, assertThrows(BusinessException.class, () -> off.subscribe("asha", "https://fcm.googleapis.com/a", BROWSER_KEY, AUTH, false)).getStatus());
         verifyNoInteractions(repo);

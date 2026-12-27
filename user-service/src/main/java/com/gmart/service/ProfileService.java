@@ -64,6 +64,30 @@ public class ProfileService {
     }
 
     /**
+     * The language for alerts and emails, when someone switches it on the site. With {@code onlyIfMissing} an
+     * earlier choice stays. Returns the one that counts now.
+     */
+    @Transactional
+    public String updateLanguage(String username, String language, boolean onlyIfMissing) {
+        if (language == null || !Phrases.CODES.containsKey(language)) {
+            throw new BusinessException("Choose English, Hindi, Marathi or Kannada", 400);
+        }
+        User user = users.findByUsername(username)
+                .orElseThrow(() -> new BusinessException("Account not found", 404));
+        UserProfile p = profiles.findByCustId(user.getCustId()).orElseGet(() -> {
+            UserProfile np = new UserProfile();
+            np.setCustId(user.getCustId());
+            return np;
+        });
+        String current = p.getPreferredLanguage();
+        if (language.equals(current) || (onlyIfMissing && current != null && !current.isBlank())) return current;
+        p.setPreferredLanguage(language);
+        p.setUpdatedAt(new Date());
+        profiles.save(p);
+        return language;
+    }
+
+    /**
      * Self-service account deletion (privacy-safe anonymisation):
      * verifies password, blocks Super Admin lockout, scrubs PII, disables login forever,
      * and preserves custId so historical order/tax records stay valid.
