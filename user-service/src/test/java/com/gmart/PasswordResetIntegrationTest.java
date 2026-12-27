@@ -25,6 +25,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** Forgot password with production-like mail settings: link only by email, never in the response. */
 @SpringBootTest(properties = {
+        // Its own database: this test changes a demo password that other test classes log in with
+        "spring.datasource.url=jdbc:h2:mem:gmart_user_reset_db;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
         "spring.mail.host=smtp.test",
         "gmart.mail.from=no-reply@gmart.test",
         "gmart.site-url=https://gmart.test",
