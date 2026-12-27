@@ -91,6 +91,27 @@ class ProductSearchTest {
     }
 
     @Test
+    void localWordsFindTheProductAndItsNamesakes() throws Exception {
+        save("Aloo Bhujia", 21, "20", 9);
+        save("Fresh Potato", 21, "35", 9);
+        Product junk = new Product(null, "Steel Plate", "A standard plate", "Home", new BigDecimal("99"), null);
+        junk.setStoreId(21);
+        products.save(junk);
+        save("Brown Eggs", 21, "70", 0);
+        caches.getCacheNames().forEach(n -> caches.getCache(n).clear());
+        mvc.perform(get("/products").param("search", "aloo")).andExpect(jsonPath("$.message").value("Products retrieved"))
+                .andExpect(jsonPath("$.data[*].productName", contains("Fresh Potato", "Aloo Bhujia")));
+        mvc.perform(get("/products").param("search", "anda")).andExpect(jsonPath("$.data[*].productName", contains("Brown Eggs")));
+        mvc.perform(get("/products/paged").param("search", "anda").param("inStock", "true"))
+                .andExpect(jsonPath("$.data.content", hasSize(0)));
+        mvc.perform(get("/products/paged").param("search", "aloo").param("sort", "price_asc"))
+                .andExpect(jsonPath("$.data.content[*].productName", contains("Aloo Bhujia", "Fresh Potato")));
+        String owner = "Bearer " + jwt.generateToken("owner21", Roles.STORE_OWNER, 21);
+        mvc.perform(get("/products/manage/paged").param("search", "doodh").header("Authorization", owner))
+                .andExpect(jsonPath("$.data.content[*].productName", contains("Milk")));
+    }
+
+    @Test
     void soldOutProductIsNotSwappedForSomethingElse() throws Exception {
         mvc.perform(get("/products/paged").param("search", "milk").param("inStock", "true"))
                 .andExpect(jsonPath("$.message").value("Products retrieved")).andExpect(jsonPath("$.data.content", hasSize(0)));

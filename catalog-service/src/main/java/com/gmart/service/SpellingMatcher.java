@@ -45,6 +45,8 @@ final class SpellingMatcher {
             "kg", "g", "gm", "gram", "grams", "kilo", "l", "ml", "litre", "liter", "ltr",
             "pack", "packet", "pcs", "piece", "pieces", "dozen", "box", "bottle");
 
+    private static final Set<String> CATEGORY_WORDS = Set.of("vegetable", "fruit");
+
     /** Letters people mix up because they sound the same. */
     private static final List<String> SOUND_ALIKE = List.of("ckq", "csz", "iey", "vw", "gj", "ae", "ou");
 
@@ -52,7 +54,7 @@ final class SpellingMatcher {
     }
 
     static List<Product> closest(Collection<Product> products, String query) {
-        List<String> wanted = queryWords(query);
+        List<String> wanted = joinKnownPairs(queryWords(query));
         if (wanted.isEmpty()) return List.of();
         String joined = wanted.size() > 1 ? String.join("", wanted) : null;
 
@@ -71,13 +73,54 @@ final class SpellingMatcher {
         return best;
     }
 
-    private static int cost(Product p, List<String> wanted, String joined, Map<String, Integer> seen) {
+    /**
+     * Products meant by a search with a Hindi, Marathi or Kannada word in English letters ("pyaz 1 kg",
+     * "basmati chawal"). Every word must fit exactly; empty when the text has no such word.
+     */
+    static List<Product> translated(Collection<Product> products, String query) {
+        List<String> wanted = joinKnownPairs(queryWords(query));
+        if (wanted.stream().allMatch(w -> GroceryWords.meanings(w).isEmpty())) return List.of();
+        // "sabzi" and "phal" are whole categories; other words only count in the name ("anda" isn't all of the dairy)
+        boolean category = wanted.size() == 1 && GroceryWords.meanings(wanted.get(0)).stream().anyMatch(CATEGORY_WORDS::contains);
+        return products.stream().filter(p -> {
+            Collection<String> words = category ? words(p.getProductCategory()) : nameWords(p);
+            return wanted.stream().allMatch(w -> GroceryWords.meanings(w).isEmpty() ? words.contains(w) : means(w, words));
+        }).toList();
+    }
+
+    /** "kali mirch" is pepper, not a kind of chilli. */
+    private static List<String> joinKnownPairs(List<String> words) {
+        List<String> result = new ArrayList<>();
+        for (int i = 0; i < words.size(); i++) {
+            String pair = i + 1 < words.size() ? words.get(i) + words.get(i + 1) : "";
+            if (GroceryWords.meanings(pair).isEmpty()) {
+                result.add(words.get(i));
+            } else {
+                result.add(pair);
+                i++;
+            }
+        }
+        return result;
+    }
+
+    private static boolean means(String wanted, Collection<String> words) {
+        Set<String> meanings = GroceryWords.meanings(wanted);
+        return !meanings.isEmpty() && words.stream().anyMatch(w -> meanings.contains(w)
+                || meanings.contains(singular(w)) || (w.endsWith("s") && meanings.contains(w.substring(0, w.length() - 1))));
+    }
+
+    private static Set<String> nameWords(Product p) {
         Set<String> names = new LinkedHashSet<>();
         for (String name : Arrays.asList(p.getProductName(), p.getNameHi(), p.getNameMr(), p.getNameKn())) {
             List<String> words = words(name);
             names.addAll(words);
             for (int i = 1; i < words.size(); i++) names.add(words.get(i - 1) + words.get(i)); // "icecream"
         }
+        return names;
+    }
+
+    private static int cost(Product p, List<String> wanted, String joined, Map<String, Integer> seen) {
+        Set<String> names = nameWords(p);
         List<String> category = null;
         List<String> description = null;
 
@@ -85,7 +128,7 @@ final class SpellingMatcher {
         int missing = 0;
         boolean named = false;
         for (String word : wanted) {
-            int cost = cheapest(word, names, seen);
+            int cost = means(word, names) ? 0 : cheapest(word, names, seen);
             if (cost != NONE) {
                 named = true;
             } else {
