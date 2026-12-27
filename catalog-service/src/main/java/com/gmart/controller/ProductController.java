@@ -6,6 +6,7 @@ import com.gmart.entity.Product;
 import com.gmart.security.CurrentUser;
 import com.gmart.security.Roles;
 import com.gmart.service.ProductImportService;
+import com.gmart.service.ProductSearchService;
 import com.gmart.service.ProductService;
 import com.gmart.web.BusinessException;
 import org.springframework.http.MediaType;
@@ -23,10 +24,16 @@ import java.util.List;
 public class ProductController {
 
     private final ProductService productService;
+    private final ProductSearchService searchService;
     private final ProductImportService importService;
 
-    public ProductController(ProductService productService, ProductImportService importService) {
+    /** Response message when nothing matched as typed and the nearest products are given; the website looks for it. */
+    static final String CLOSEST = "Closest products";
+
+    public ProductController(ProductService productService, ProductSearchService searchService,
+                             ProductImportService importService) {
         this.productService = productService;
+        this.searchService = searchService;
         this.importService = importService;
     }
 
@@ -35,10 +42,11 @@ public class ProductController {
     public ResponseEntity<ApiResponse<List<Product>>> list(@RequestParam(required = false) Integer storeId,
                                                            @RequestParam(required = false) String category,
                                                            @RequestParam(required = false) String search) {
-        List<Product> products = search != null && !search.isBlank()
-                ? productService.search(storeId, search.trim())
-                : productService.visible(storeId, category == null ? null : category.trim());
-        return ResponseEntity.ok(ApiResponse.success("Products retrieved", products));
+        if (search != null && !search.isBlank()) {
+            return found("Products retrieved", searchService.search(storeId, search.trim()));
+        }
+        return ResponseEntity.ok(ApiResponse.success("Products retrieved",
+                productService.visible(storeId, category == null ? null : category.trim())));
     }
 
     /** Customers: paginated catalog list with server-side filters and sorting. */
@@ -51,8 +59,11 @@ public class ProductController {
             @RequestParam(defaultValue = "id_asc") String sort,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "24") int size) {
-        return ResponseEntity.ok(ApiResponse.success("Products retrieved",
-                productService.visiblePaged(storeId, category, search, inStock, sort, page, size)));
+        return found("Products retrieved", searchService.visiblePaged(storeId, category, search, inStock, sort, page, size));
+    }
+
+    private static <T> ResponseEntity<ApiResponse<T>> found(String message, ProductSearchService.Found<T> found) {
+        return ResponseEntity.ok(ApiResponse.success(found.closest() ? CLOSEST : message, found.result()));
     }
 
     @GetMapping("/{id:\\d+}")
@@ -76,8 +87,7 @@ public class ProductController {
             @RequestParam(defaultValue = "false") boolean lowStockOnly,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return ResponseEntity.ok(ApiResponse.success("Products",
-                productService.managePaged(CurrentUser.of(auth), storeId, search, lowStockOnly, page, size)));
+        return found("Products", searchService.managePaged(CurrentUser.of(auth), storeId, search, lowStockOnly, page, size));
     }
 
     @PostMapping
